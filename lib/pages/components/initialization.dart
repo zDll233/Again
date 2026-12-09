@@ -52,7 +52,9 @@ class _InitializationState extends ConsumerState<Initialization>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       unawaited(ref.read(historyManagerProvider).saveHistory());
     }

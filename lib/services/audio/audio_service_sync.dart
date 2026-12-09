@@ -1,6 +1,7 @@
 import 'package:again/services/audio/again_audio_handler.dart';
 import 'package:again/services/audio/audio_providers.dart';
 import 'package:again/services/audio/audio_state.dart';
+import 'package:again/services/history/history_manager.dart';
 import 'package:again/services/ui/ui_providers.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,8 +20,10 @@ void initAudioServiceBridge(Ref ref) {
       () => ref.read(audioProvider.notifier).playPrev();
   againAudioHandler.onSeek =
       (pos) => ref.read(audioProvider.notifier).seek(pos);
-  againAudioHandler.onStopPressed =
-      () => ref.read(audioProvider.notifier).release();
+  againAudioHandler.onStopPressed = () async {
+    await ref.read(historyManagerProvider).saveHistory();
+    await ref.read(audioProvider.notifier).release();
+  };
 
   // 播放状态/当前曲目变化 → 同步通知栏
   ref.listen<AudioState>(audioProvider, (prev, next) {

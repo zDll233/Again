@@ -9,7 +9,7 @@ class AgainAudioHandler extends BaseAudioHandler {
   void Function()? onNextPressed;
   void Function()? onPrevPressed;
   void Function(Duration)? onSeek;
-  void Function()? onStopPressed;
+  Future<void> Function()? onStopPressed;
 
   @override
   Future<void> play() async => onPlayPressed?.call();
@@ -27,7 +27,7 @@ class AgainAudioHandler extends BaseAudioHandler {
   Future<void> skipToPrevious() async => onPrevPressed?.call();
 
   @override
-  Future<void> stop() async => onStopPressed?.call();
+  Future<void> stop() async => await onStopPressed?.call();
 }
 
 /// 全局单例 (AudioService.init 的 builder 只调用一次, 回调由桥接层注入)。

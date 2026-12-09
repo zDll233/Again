@@ -97,8 +97,10 @@ class JsonStorage {
     });
   }
 
-  Future<void> write(Map<String, dynamic> data) =>
-      mutate((_) => data).then((_) {});
+  Future<void> write(Map<String, dynamic> data) async {
+    final path = await _resolvePath();
+    await _enqueue(path, () => _writeRaw(path, data));
+  }
 
   /// 原子写入: 先写同目录临时文件, 再 rename 覆盖目标文件。
   ///

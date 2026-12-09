@@ -20,11 +20,12 @@ class ProgressBar extends ConsumerWidget {
   final bool compact;
 
   /// 窄屏进度条: 纯轨道 (紧邻时间行), 点击/拖动 seek。
+  /// 默认将轨道垂直居中于 40dp 触控盒内, 上下两侧保留对称热区便于手指命中。
   Widget _buildNarrow(
       BuildContext context, WidgetRef ref, AudioNotifier audioNotifier) {
     final scheme = Theme.of(context).colorScheme;
     return SizedBox(
-      height: compact ? 14 : 24,
+      height: compact ? 36 : 40,
       width: double.infinity,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -49,31 +50,45 @@ class ProgressBar extends ConsumerWidget {
                 milliseconds: (duration.inMilliseconds * ratio).round()));
           }
 
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: (d) => seekAt(d.localPosition.dx),
-            onHorizontalDragUpdate: (d) => seekAt(d.localPosition.dx),
+          final trackRadius = BorderRadius.circular(thickness / 2);
+          final track = SizedBox(
+            width: constraints.maxWidth,
+            height: thickness,
             child: Stack(
               children: [
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: trackAtTop ? 0 : null,
-                  bottom: trackAtTop ? null : 0,
-                  height: thickness,
-                  child: Container(
-                    color: scheme.onSurface.withValues(alpha: 0.12),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.onSurface.withValues(alpha: 0.12),
+                      borderRadius: trackRadius,
+                    ),
                   ),
                 ),
                 Positioned(
                   left: 0,
-                  top: trackAtTop ? 0 : null,
-                  bottom: trackAtTop ? null : 0,
+                  top: 0,
+                  bottom: 0,
                   width: constraints.maxWidth * progress,
-                  height: thickness,
-                  child: Container(color: scheme.primary),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      borderRadius: trackRadius,
+                    ),
+                  ),
                 ),
               ],
+            ),
+          );
+
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (d) => seekAt(d.localPosition.dx),
+            onHorizontalDragStart: (d) => seekAt(d.localPosition.dx),
+            onHorizontalDragUpdate: (d) => seekAt(d.localPosition.dx),
+            child: Align(
+              alignment:
+                  trackAtTop ? Alignment.topCenter : Alignment.center,
+              child: track,
             ),
           );
         },

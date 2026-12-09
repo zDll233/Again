@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:again/common/const.dart';
 import 'package:again/services/audio/audio_engine.dart';
 import 'package:again/services/audio/audio_state.dart';
+import 'package:again/services/history/history_manager.dart';
 import 'package:again/services/ui/ui_providers.dart';
 import 'package:again/utils/log.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,8 +19,16 @@ class AudioNotifier extends Notifier<AudioState> {
   /// 状态轮询间隔 (位置/时长/播放状态), 与原先播放器的位置推送频率相当。
   static const _statusPollInterval = Duration(milliseconds: 200);
 
+  /// 播放期间节流持久化进度的最小间隔, 防止后台被杀/划掉时进度丢失。
+  static const _historySaveInterval = Duration(seconds: 5);
+
+  /// seek 拖动结束后防抖落盘的延迟。
+  static const _seekSaveDebounce = Duration(milliseconds: 500);
+
   final AudioEngine _engine = AudioEngine();
   Timer? _statusTimer;
+  Timer? _seekSaveTimer;
+  DateTime? _lastHistorySaveAt;
   int _sourceRequestId = 0;
   bool _completionHandled = false;
   bool _isDisposed = false;
@@ -30,6 +39,8 @@ class AudioNotifier extends Notifier<AudioState> {
     ref.onDispose(() {
       _isDisposed = true;
       _stopStatusPolling();
+      _seekSaveTimer?.cancel();
+      _seekSaveTimer = null;
       unawaited(_engine.dispose());
     });
 
@@ -147,6 +158,10 @@ class AudioNotifier extends Notifier<AudioState> {
       state = next;
     }
 
+    if (status.state == AudioPlaybackState.playing) {
+      _scheduleHistorySave();
+    }
+
     if (status.state == AudioPlaybackState.completed) {
       if (!_completionHandled) {
         _handlePlaybackComplete();
@@ -260,10 +275,13 @@ class AudioNotifier extends Notifier<AudioState> {
     }
   }
 
-  Future<void> seek(Duration newPosition) async {
+  Future<void> seek(Duration newPosition, {bool persist = true}) async {
     try {
       updatePosition(newPosition);
       await _engine.seek(newPosition);
+      if (persist) {
+        _scheduleSeekHistorySave();
+      }
     } catch (error, stackTrace) {
       _logError('Error seeking audio.', error, stackTrace);
     }
@@ -273,6 +291,7 @@ class AudioNotifier extends Notifier<AudioState> {
     try {
       await _setSourcePath(playablePath);
       _startPlayback();
+      _scheduleHistorySave(force: true);
       return true;
     } catch (error, stackTrace) {
       _logError('Error playing audio.', error, stackTrace);
@@ -324,6 +343,7 @@ class AudioNotifier extends Notifier<AudioState> {
   void pause() {
     updatePlayState(AudioPlaybackState.paused);
     _runDetached('Error pausing audio.', _engine.pause);
+    _scheduleHistorySave(force: true);
   }
 
   void resume() {
@@ -416,6 +436,30 @@ class AudioNotifier extends Notifier<AudioState> {
   // ---------------------------------------------------------------------------
   // 内部工具
   // ---------------------------------------------------------------------------
+
+  void _scheduleHistorySave({bool force = false}) {
+    if (_isDisposed) return;
+    if (!ref.read(voiceItemProvider).isPlaying) return;
+    final now = DateTime.now();
+    if (!force &&
+        _lastHistorySaveAt != null &&
+        now.difference(_lastHistorySaveAt!) < _historySaveInterval) {
+      return;
+    }
+    _lastHistorySaveAt = now;
+    _seekSaveTimer?.cancel();
+    _seekSaveTimer = null;
+    unawaited(ref.read(historyManagerProvider).saveHistory());
+  }
+
+  void _scheduleSeekHistorySave() {
+    if (_isDisposed) return;
+    if (!ref.read(voiceItemProvider).isPlaying) return;
+    _seekSaveTimer?.cancel();
+    _seekSaveTimer = Timer(_seekSaveDebounce, () {
+      _scheduleHistorySave(force: true);
+    });
+  }
 
   void _runDetached(String operation, Future<void> Function() action) {
     try {

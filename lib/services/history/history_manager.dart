@@ -22,6 +22,11 @@ class HistoryManager {
   Future<void> saveHistory() async {
     try {
       final playingItems = _uiService.cachedPlayingItems;
+      // 未加载任何播放曲目时 (如 release() 清空状态后或启动初期),
+      // 不要用空状态覆盖已有的播放历史。
+      if (playingItems['voiceItem'] == null) {
+        return;
+      }
       final audioState = ref.read(audioProvider);
 
       Map<String, dynamic> lastPlayed = {
@@ -184,8 +189,10 @@ class HistoryManager {
         Log.warning('Audio history source was superseded; skipping seek.');
         return;
       }
-      await audioNotifier
-          .seek(Duration(milliseconds: audioHistory['position'] ?? 0));
+      await audioNotifier.seek(
+        Duration(milliseconds: audioHistory['position'] ?? 0),
+        persist: false,
+      );
     } catch (e) {
       Log.error('Error loading audio history.\n' 'error: $e');
     }

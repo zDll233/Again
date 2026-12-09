@@ -11,7 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// 歌词界面底部控制区:
 /// 进度条 + 时间 + 五个核心按钮 (播放顺序/上一曲/播放/下一曲/声道互换)。
 /// 「打开音轨列表」按钮已上移到歌词标题行右侧 (见 lrc_panel.dart)。
-const double lyricPanelControlsHeight = 120.0;
+const double lyricPanelControlsHeight = 140.0;
 
 class LyricPanelControls extends ConsumerWidget {
   const LyricPanelControls({super.key});
@@ -21,10 +21,10 @@ class LyricPanelControls extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // 进度条: 细线轨道贴顶, 点击/拖动 seek
+        // 进度条: 40dp 垂直居中热区, 上下两侧均易点按/拖动 seek
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 24),
-          child: ProgressBar(trackAtTop: true, compact: true),
+          child: ProgressBar(),
         ),
         // 时间: 左当前 / 右总时长
         const SizedBox(
@@ -40,7 +40,7 @@ class LyricPanelControls extends ConsumerWidget {
             ),
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 14),
         // 五个按钮放在同一排, 中间播放按钮用主题色强调。
         SizedBox(
           height: 64,
