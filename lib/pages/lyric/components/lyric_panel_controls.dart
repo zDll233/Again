@@ -8,10 +8,10 @@ import 'package:again/pages/player/components/time_display.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// 歌词界面底部控制区:
-/// 进度条 + 时间 + 五个核心按钮 (播放顺序/上一曲/播放/下一曲/声道互换)。
-/// 「打开音轨列表」按钮已上移到歌词标题行右侧 (见 lrc_panel.dart)。
-const double lyricPanelControlsHeight = 140.0;
+/// 窄屏歌词界面底部控制区:
+/// 进度条 + 等宽时间文字 + 五个圆润核心控制按钮 (循环 / 上一曲 / 强调色实心播放圆钮 / 下一曲 / 声道互换)。
+/// 「打开音轨列表」按钮位于歌词标题行右侧 (见 lrc_panel.dart)。
+const double lyricPanelControlsHeight = 142.0;
 
 class LyricPanelControls extends ConsumerWidget {
   const LyricPanelControls({super.key});
@@ -26,58 +26,36 @@ class LyricPanelControls extends ConsumerWidget {
           padding: EdgeInsets.symmetric(horizontal: 24),
           child: ProgressBar(),
         ),
-        // 时间: 左当前 / 右总时长
+        // 等宽时间: 左当前 / 右总时长 (FontFeature.tabularFigures)
         const SizedBox(
           height: 22,
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 24),
             child: Row(
               children: [
-                PositionTimeText(),
+                PositionTimeText(fontSize: 11.5, showPlaceholder: true),
                 Spacer(),
-                DurationTimeText(),
+                DurationTimeText(fontSize: 11.5, showPlaceholder: true),
               ],
             ),
           ),
         ),
         const SizedBox(height: 14),
-        // 五个按钮放在同一排, 中间播放按钮用主题色强调。
-        SizedBox(
+        // 五个圆润控制键: 中间采用带按压弹簧缩放的强调色实心播放圆钮
+        const SizedBox(
           height: 64,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              const PlaybackModeButton(iconSize: 22, buttonSize: 42),
-              const PrevButton(iconSize: 30, buttonSize: 42),
-              _buildPlayButton(context),
-              const NextButton(iconSize: 30, buttonSize: 42),
-              // 左右声道互换 (原「打开列表」按钮位置; 列表按钮已上移到标题行)
-              const ChannelSwapButton(iconSize: 22, buttonSize: 42),
+              PlaybackModeButton(iconSize: 22, buttonSize: 44),
+              PrevButton(iconSize: 32, buttonSize: 44),
+              PlayPauseButton(iconSize: 34, buttonSize: 58, filled: true),
+              NextButton(iconSize: 32, buttonSize: 44),
+              ChannelSwapButton(iconSize: 22, buttonSize: 44),
             ],
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildPlayButton(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.primary,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: scheme.primary.withValues(alpha: 0.30),
-            blurRadius: 10,
-            spreadRadius: 1,
-          ),
-        ],
-      ),
-      child: IconTheme(
-        data: IconThemeData(color: scheme.onPrimary),
-        child: const PlayPauseButton(iconSize: 38, buttonSize: 56),
-      ),
     );
   }
 }

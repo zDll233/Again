@@ -20,34 +20,40 @@ void main() {
     expect(settings.lyricPreviewCurrentSize, 18);
   });
 
-  test('字重默认值: 保持当前渲染效果 (面板标题 700, 其余 400)', () {
+  test('Apple Music 歌词默认排版参数与字重默认值', () {
     final defaults = TextSettings.fromConfig({});
 
+    expect(defaults.lyricCurrentSize, 24);
+    expect(defaults.lyricSize, 18);
+    expect(defaults.lyricLineGap, 26);
+    expect(defaults.lyricAlign, 'left');
+
     expect(defaults.panelTitleWeight, 700);
+    expect(defaults.lyricCurrentWeight, 700);
     expect(defaults.panelTextWeight, 400);
     expect(defaults.progressTextWeight, 400);
     expect(defaults.lyricTitleWeight, 400);
     expect(defaults.lyricWeight, 400);
-    expect(defaults.lyricCurrentWeight, 400);
     expect(defaults.lyricPreviewWeight, 400);
     expect(defaults.lyricPreviewCurrentWeight, 400);
   });
 
-  test('字重显式配置时按位置独立回读', () {
+  test('字重显式配置时按位置独立回读 (含将默认 700 改回 400)', () {
     final settings = TextSettings.fromConfig({
       'panelTextWeight': 700,
       'lyricWeight': 700,
+      'lyricCurrentWeight': 400,
       'lyricPreviewWeight': 700,
       'lyricPreviewCurrentWeight': 700,
     });
 
     expect(settings.panelTextWeight, 700);
     expect(settings.lyricWeight, 700);
+    expect(settings.lyricCurrentWeight, 400);
     expect(settings.lyricPreviewWeight, 700);
     expect(settings.lyricPreviewCurrentWeight, 700);
     // 未配置的位置保持默认
     expect(settings.panelTitleWeight, 700);
-    expect(settings.lyricCurrentWeight, 400);
     expect(settings.lyricTitleWeight, 400);
     expect(settings.progressTextWeight, 400);
   });
@@ -57,12 +63,14 @@ void main() {
       'lyricWeight': 'bold',
       'panelTextWeight': 900,
       'panelTitleWeight': 0,
+      'lyricCurrentWeight': 500,
     });
 
     expect(settings.lyricWeight, 400);
     expect(settings.panelTextWeight, 400);
-    // 非法值回退该位置默认 (面板标题默认 700), 不改变渲染
+    // 非法值回退该位置默认 (面板标题/当前行默认 700), 不改变渲染
     expect(settings.panelTitleWeight, 700);
+    expect(settings.lyricCurrentWeight, 700);
   });
 
   test('baseKeys 包含全部字重键 (重置时一并清除)', () {

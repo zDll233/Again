@@ -25,6 +25,18 @@ class KeyEventHandler {
   }
 
   bool handleKeyEvent(KeyEvent event) {
+    // Ctrl+K / Cmd+K: 随时聚焦顶栏全局搜索框 (即使当前正在别的输入或歌词页)
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.keyK &&
+        (HardwareKeyboard.instance.isControlPressed ||
+            HardwareKeyboard.instance.isMetaPressed)) {
+      if (ref.read(miscUIProvider).showLyricPanel) {
+        ref.read(miscUIProvider.notifier).hideLyricPanel();
+      }
+      ref.read(globalSearchFocusRequestProvider.notifier).state++;
+      return true;
+    }
+
     if (_isTextInputFocused()) {
       return false;
     }

@@ -1,4 +1,5 @@
 import 'package:again/services/audio/audio_providers.dart';
+import 'package:again/services/ui/theme/apple_tokens.dart';
 import 'package:again/services/ui/ui_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,11 +19,18 @@ class NextButton extends ConsumerWidget {
     final isPlaying =
         ref.watch(voiceItemProvider.select((state) => state.isPlaying));
     final audioNotifier = ref.read(audioProvider.notifier);
+    final apple = context.appleColors;
     return IconButton(
       key: const Key('next_button'),
+      tooltip: '下一曲',
       onPressed: isPlaying ? audioNotifier.playNext : null,
       iconSize: iconSize,
-      icon: const Icon(Icons.skip_next),
+      color: apple.textPrimary,
+      disabledColor: apple.textTertiary,
+      style: IconButton.styleFrom(
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      icon: const Icon(Icons.skip_next_rounded),
       padding: buttonSize < 48 ? EdgeInsets.zero : const EdgeInsets.all(2.5),
       constraints: BoxConstraints.tightFor(
         width: buttonSize,

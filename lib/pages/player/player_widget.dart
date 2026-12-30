@@ -3,16 +3,18 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:again/common/const.dart';
-import 'package:again/pages/components/liquid_glass.dart';
+import 'package:again/pages/player/components/play_back_controls/channel_swap_button.dart';
 import 'package:again/pages/player/components/play_back_controls/cover_lyric_button.dart';
 import 'package:again/pages/player/components/play_back_controls/next_button.dart';
 import 'package:again/pages/player/components/play_back_controls/play_pause_button.dart';
 import 'package:again/pages/player/components/play_back_controls/playback_controls.dart';
-import 'package:again/pages/player/components/play_back_controls/prev_button.dart';
+import 'package:again/pages/player/components/play_back_controls/playback_mode_button.dart';
+import 'package:again/pages/player/components/play_back_controls/show_lryic_button.dart';
 import 'package:again/pages/player/components/progress_bar.dart';
 import 'package:again/pages/player/components/time_display.dart';
 import 'package:again/pages/player/components/volume_control.dart';
 import 'package:again/services/audio/audio_providers.dart';
+import 'package:again/services/ui/theme/apple_tokens.dart';
 import 'package:again/services/ui/theme/theme_provider.dart';
 import 'package:again/services/ui/ui_providers.dart';
 import 'package:flutter/material.dart';
@@ -26,141 +28,114 @@ class PlayerWidget extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final effect =
         ref.watch(windowEffectProvider).valueOrNull ?? WINDOW_EFFECT_ACRYLIC;
-    // 三种模式统一用 LiquidGlass, 毛玻璃更透, 其他模式着色更深。
-    final tint = effect == WINDOW_EFFECT_ACRYLIC ? 0.14 : 0.25;
     final isNarrow = MediaQuery.sizeOf(context).width < 600;
 
-    final Widget content;
     if (isNarrow) {
-      content = _buildNarrow(context, ref);
-    } else {
-      content = _buildWide(context);
+      return _buildNarrowCapsule(context, ref);
     }
-    if (isNarrow) {
-      // 窄屏: 悬浮迷你播放器胶囊 — 封面、曲目信息和控制按钮分区排列;
-      // 用左侧浅色背景填充表达进度, 不再额外绘制进度线。
-      const capsuleHeight = 76.0;
-      final screenW = MediaQuery.sizeOf(context).width;
-      final capsuleWidth = math.max(screenW - 24.0, 0.0);
-      final duration =
-          ref.watch(audioProvider.select((state) => state.duration));
-      final position =
-          ref.watch(audioProvider.select((state) => state.position));
-      final progress = (duration == Duration.zero || position == Duration.zero)
-          ? 0.0
-          : (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
-      final scheme = Theme.of(context).colorScheme;
-      return Center(
-        child: SizedBox(
-          width: capsuleWidth,
-          height: capsuleHeight,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(capsuleHeight / 2),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.20)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.48),
-                  blurRadius: 26,
-                  spreadRadius: 1,
-                  offset: const Offset(0, 10),
+    return _buildWideDock(context, effect);
+  }
+
+  /// 窄屏移动端: 悬浮毛玻璃胶囊 (高 68px, 左右留白 14px, 圆角 34px),
+  /// 底部 2px 极细圆角进度线, 上滑/点击空白打开歌词面板。
+  Widget _buildNarrowCapsule(BuildContext context, WidgetRef ref) {
+    const capsuleHeight = 68.0;
+    const horizontalMargin = 14.0;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final capsuleWidth = math.max(screenW - horizontalMargin * 2, 0.0);
+    final duration = ref.watch(audioProvider.select((state) => state.duration));
+    final position = ref.watch(audioProvider.select((state) => state.position));
+    final progress = (duration == Duration.zero || position == Duration.zero)
+        ? 0.0
+        : (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
+    final scheme = Theme.of(context).colorScheme;
+    final apple = context.appleColors;
+    final isDark = apple.isDark;
+
+    return Center(
+      child: SizedBox(
+        width: capsuleWidth,
+        height: capsuleHeight,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(capsuleHeight / 2),
+            border: Border.all(color: apple.hairline, width: 0.5),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.12),
+                blurRadius: 24,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(capsuleHeight / 2),
+            child: Stack(
+              children: [
+                // 纯净半透明高斯模糊底 (移动端可用 BackdropFilter 模糊列表内容)
+                Positioned.fill(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                    child: ColoredBox(
+                      color: isDark
+                          ? const Color(0xCC1E1E22)
+                          : const Color(0xE0FFFFFF),
+                    ),
+                  ),
+                ),
+                // 主体内容行: 44x44 圆角封面 + 曲名/作品名 + 播放/下一曲
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: _buildNarrowContent(context, ref),
+                  ),
+                ),
+                // 贴合胶囊底部的 2px 极细圆角进度线
+                Positioned(
+                  left: 28,
+                  right: 28,
+                  bottom: 2,
+                  child: IgnorePointer(
+                    child: SizedBox(
+                      height: 2,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: apple.hairline,
+                          borderRadius: BorderRadius.circular(1),
+                        ),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: progress,
+                            heightFactor: 1.0,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: scheme.primary,
+                                borderRadius: BorderRadius.circular(1),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(capsuleHeight / 2),
-              child: Stack(
-                children: [
-                  // 亚克力毛玻璃底: 模糊下方列表内容 + 渐变着色。
-                  // Windows 透明窗口不用此分支, 移动端背景可直接模糊。
-                  Positioned.fill(
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              scheme.surface.withValues(alpha: 0.78),
-                              scheme.surfaceContainerHighest
-                                  .withValues(alpha: 0.48),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  // 进度背景: 浅色半透明填充从左向右增长, 不干扰控件层次。
-                  Positioned.fill(
-                    child: FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: progress,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            colors: [
-                              Colors.white.withValues(alpha: 0.22),
-                              scheme.primary.withValues(alpha: 0.16),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  // 顶部亮边增加胶囊的层次感。
-                  Positioned(
-                    top: 0,
-                    left: 24,
-                    right: 24,
-                    child: IgnorePointer(
-                      child: Container(
-                        height: 1,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              Colors.white.withValues(alpha: 0.04),
-                              Colors.white.withValues(alpha: 0.40),
-                              Colors.white.withValues(alpha: 0.04),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: content,
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
         ),
-      );
-    }
-    return LiquidGlass(
-      borderRadius: 0,
-      tintAlpha: tint,
-      // 移除顶部 1px 亮边: 进度条本身就是播放器的上边界
-      showTopHighlight: false,
-      child: content,
+      ),
     );
   }
 
-  /// 窄屏: 胶囊内一行 — 缩略图 + 控制按钮; 上滑/点击空白开歌词。
-  Widget _buildNarrow(BuildContext context, WidgetRef ref) {
+  /// 窄屏胶囊内部行: 保持点击/上滑开歌词手势完整。
+  Widget _buildNarrowContent(BuildContext context, WidgetRef ref) {
     void openLyric() =>
         ref.read(miscUIProvider.notifier).toggleShowLyricPanel();
     final screenHeight = MediaQuery.sizeOf(context).height;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: openLyric,
-      // 拖动直接驱动歌词面板位置 (跟手)
       onVerticalDragUpdate: (details) {
         ref.read(lyricPanelProgressProvider.notifier).state =
             (ref.read(lyricPanelProgressProvider) -
@@ -170,121 +145,213 @@ class PlayerWidget extends ConsumerWidget {
       onVerticalDragEnd: (details) {
         final v = details.primaryVelocity ?? 0;
         final p = ref.read(lyricPanelProgressProvider);
-        // 高速上滑打开 / 高速下滑关闭 / 低速看位置
         final open = v < -300 ? true : (v > 300 ? false : p >= 0.35);
         final show = ref.read(miscUIProvider).showLyricPanel;
         if (open != show) {
-          // 状态变化: toggle 触发 ListLyricSwitch 的动画
           ref.read(miscUIProvider.notifier).toggleShowLyricPanel();
         } else {
-          // 状态一致: 直接请求动画回到目标
           ref.read(lyricPanelAnimateRequestProvider.notifier).state =
               open ? 1.0 : 0.0;
         }
       },
-      // 左侧封面和曲目信息, 右侧保持固定宽度的核心控制组;
-      // 小按钮显式收紧, 避免 IconButton 默认最小尺寸挤压标题。
-      child: Row(
+      child: const Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
-            ),
-            child: const ClipRRect(
-              borderRadius: BorderRadius.all(Radius.circular(12)),
-              child: CoverLyricButton(size: 48),
-            ),
-          ),
-          const SizedBox(width: 10),
-          const Expanded(child: _NarrowPlayerInfo()),
-          const SizedBox(width: 4),
-          IconTheme(
-            data: IconThemeData(
-              color: Theme.of(context).colorScheme.onSurface.withValues(
-                    alpha: 0.78,
-                  ),
-            ),
-            child: const PrevButton(iconSize: 20, buttonSize: 32),
-          ),
-          const SizedBox(width: 2),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primary,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .primary
-                      .withValues(alpha: 0.32),
-                  blurRadius: 10,
-                  spreadRadius: 1,
-                ),
-              ],
-            ),
-            child: IconTheme(
-              data: IconThemeData(
-                color: Theme.of(context).colorScheme.onPrimary,
-              ),
-              child: const PlayPauseButton(iconSize: 25, buttonSize: 42),
-            ),
-          ),
-          const SizedBox(width: 2),
-          IconTheme(
-            data: IconThemeData(
-              color: Theme.of(context).colorScheme.onSurface.withValues(
-                    alpha: 0.78,
-                  ),
-            ),
-            child: const NextButton(iconSize: 20, buttonSize: 32),
-          ),
+          CoverLyricButton(size: 44, borderRadius: 10, showShadow: true),
+          SizedBox(width: 10),
+          Expanded(child: _PlayerTrackInfo(isNarrow: true)),
+          SizedBox(width: 6),
+          PlayPauseButton(iconSize: 22, buttonSize: 38, filled: true),
+          SizedBox(width: 2),
+          NextButton(iconSize: 22, buttonSize: 34),
         ],
       ),
     );
   }
 
-  Widget _buildWide(BuildContext context) {
-    return SizedBox(
-      height: PLAYER_WIDGET_HEIGHT,
-      child: Stack(
-        children: [
-          // 空白区域拖动窗口 (Windows 专属): DragToMoveArea 放最底层,
-          // 控件命中优先; 若包住整个播放器, 其内部 onDoubleTap 会拖慢
-          // 所有按钮的单击响应
-          if (Platform.isWindows)
-            Positioned.fill(
-              child: DragToMoveArea(child: Container()),
+  /// 桌面宽屏: 现代底部悬浮圆角毛玻璃 Dock (高 74px, 外边距 16/0/16/12, 圆角 18px)。
+  Widget _buildWideDock(BuildContext context, String windowEffect) {
+    const dockHeight = 74.0;
+    const dockRadius = 18.0;
+    final apple = context.appleColors;
+    final isDark = apple.isDark;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: SizedBox(
+        height: dockHeight,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: apple.dockBackgroundFor(windowEffect),
+            borderRadius: BorderRadius.circular(dockRadius),
+            border: Border.all(color: apple.hairline, width: 0.5),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.36 : 0.09),
+                blurRadius: 24,
+                offset: const Offset(0, 8),
+              ),
+              if (!isDark)
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 4,
+                  offset: const Offset(0, 1),
+                ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(dockRadius),
+            child: Stack(
+              children: [
+                // 空白区域拖动窗口 (Windows 专属): DragToMoveArea 放最底层,
+                // 控件命中优先; 不包住按钮, 避免双击手势拖慢单击响应。
+                if (Platform.isWindows)
+                  const Positioned.fill(
+                    child: DragToMoveArea(child: SizedBox.expand()),
+                  ),
+                // 顶部极淡高光边 (深色下勾勒立体厚度)
+                if (isDark)
+                  Positioned(
+                    top: 0,
+                    left: 18,
+                    right: 18,
+                    child: IgnorePointer(
+                      child: Container(
+                        height: 0.5,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.white.withValues(alpha: 0.0),
+                              Colors.white.withValues(alpha: 0.14),
+                              Colors.white.withValues(alpha: 0.0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final tight = constraints.maxWidth < 740;
+                      final iconBtnSize = tight ? 28.0 : 32.0;
+                      final rightGap = tight ? 2.0 : 4.0;
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          // 左区 (flex: 3): 48x48 圆角封面 + 曲名 + 作品名
+                          const Flexible(
+                            flex: 3,
+                            child: Row(
+                              children: [
+                                CoverLyricButton(
+                                  size: 48,
+                                  borderRadius: 10,
+                                  showShadow: true,
+                                ),
+                                SizedBox(width: 12),
+                                Expanded(
+                                  child: _PlayerTrackInfo(isNarrow: false),
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(width: tight ? 8 : 16),
+                          // 中区 (flex: 4): 上排控制按钮 + 下排时间与进度条
+                          Flexible(
+                            flex: 4,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const PlaybackControls(),
+                                const SizedBox(height: 2),
+                                Row(
+                                  children: [
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        minWidth: tight ? 32 : 36,
+                                      ),
+                                      child: const Align(
+                                        alignment: Alignment.centerRight,
+                                        child: PositionTimeText(
+                                          fontSize: 11,
+                                          showPlaceholder: true,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    const Expanded(
+                                      child: ProgressBar(compact: true),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        minWidth: tight ? 32 : 36,
+                                      ),
+                                      child: const Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: DurationTimeText(
+                                          fontSize: 11,
+                                          showPlaceholder: true,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(width: tight ? 8 : 16),
+                          // 右区 (flex: 3): L⇄R 状态胶囊 + 循环 + 歌词 + 紧凑音量条
+                          Flexible(
+                            flex: 3,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                const ChannelSwapButton(
+                                  iconSize: 16,
+                                  buttonSize: 28,
+                                  pillStyle: true,
+                                ),
+                                SizedBox(width: rightGap),
+                                PlaybackModeButton(
+                                  iconSize: 18,
+                                  buttonSize: iconBtnSize,
+                                ),
+                                SizedBox(width: tight ? 0 : 2),
+                                ShowLryicButton(
+                                  iconSize: 18,
+                                  buttonSize: iconBtnSize,
+                                ),
+                                SizedBox(width: rightGap),
+                                Flexible(
+                                  child: VolumeControl(
+                                    maxSliderWidth: tight ? 56.0 : 84.0,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
-          const Positioned(
-            child: ProgressBar(),
           ),
-          const Positioned(
-            left: 20,
-            bottom: 25,
-            child: TimeDisplay(),
-          ),
-          const Positioned(
-            left: 0,
-            right: 0,
-            bottom: 5,
-            child: PlaybackControls(),
-          ),
-          Positioned(
-            right: 10,
-            bottom: 15,
-            child: VolumeControl(),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// 窄屏胶囊中的曲目信息, 在切换音轨时用淡入淡出避免文字突然跳变。
-class _NarrowPlayerInfo extends ConsumerWidget {
-  const _NarrowPlayerInfo();
+/// 播放器曲目信息 (左区 / 窄屏胶囊共用), 切歌时以柔和淡入淡出过渡。
+class _PlayerTrackInfo extends ConsumerWidget {
+  const _PlayerTrackInfo({required this.isNarrow});
+
+  final bool isNarrow;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -292,9 +359,12 @@ class _NarrowPlayerInfo extends ConsumerWidget {
         ref.watch(voiceItemProvider.select((state) => state.cachedPlayingItem));
     final work =
         ref.watch(voiceWorkProvider.select((state) => state.cachedPlayingItem));
-    final title = item?.title.isNotEmpty == true ? item!.title : '未播放音轨';
-    final subtitle = work?.title.isNotEmpty == true ? work!.title : '点击封面打开歌词';
-    final scheme = Theme.of(context).colorScheme;
+    final hasTrack = item != null && item.title.isNotEmpty;
+    final title = hasTrack ? item.title : '未播放';
+    final subtitle = work?.title.isNotEmpty == true
+        ? work!.title
+        : (isNarrow ? '点击或上滑查看歌词' : '从媒体库选择音轨');
+    final apple = context.appleColors;
 
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 220),
@@ -316,19 +386,24 @@ class _NarrowPlayerInfo extends ConsumerWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface.withValues(alpha: 0.92),
-                ),
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: hasTrack ? apple.textPrimary : apple.textSecondary,
+              height: 1.25,
+            ),
           ),
           const SizedBox(height: 2),
           Text(
             subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.56),
-                ),
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w400,
+              color: hasTrack ? apple.textSecondary : apple.textTertiary,
+              height: 1.2,
+            ),
           ),
         ],
       ),

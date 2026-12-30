@@ -1,4 +1,5 @@
 import 'package:again/services/database/database_providers.dart';
+import 'package:again/services/ui/theme/apple_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,8 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 class RefreshBtn extends ConsumerStatefulWidget {
   const RefreshBtn({
     super.key,
-    this.buttonWidth = 46.0,
-    this.buttonHeight = 40.0,
+    this.buttonWidth = 34.0,
+    this.buttonHeight = 34.0,
   });
 
   final double buttonWidth;
@@ -34,14 +35,16 @@ class _RefreshBtnState extends ConsumerState<RefreshBtn> {
 
   @override
   Widget build(BuildContext context) {
+    final apple = context.appleColors;
+    final scheme = Theme.of(context).colorScheme;
     return IconButton(
       onPressed: _onUpdatePressed,
-      style: ButtonStyle(
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        ),
+      style: IconButton.styleFrom(
+        hoverColor: apple.hoverFill,
+        highlightColor: apple.selectedFill,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
-      iconSize: 20,
+      iconSize: 19,
       padding: EdgeInsets.zero,
       constraints: BoxConstraints.tightFor(
         width: widget.buttonWidth,
@@ -49,14 +52,17 @@ class _RefreshBtnState extends ConsumerState<RefreshBtn> {
       ),
       tooltip: '刷新音声库',
       icon: _updating
-          ? const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
+          ? SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: scheme.primary,
+              ),
             )
-          : const Icon(
-              Icons.refresh,
-              color: Color.fromRGBO(255, 255, 255, 0.5),
+          : Icon(
+              Icons.refresh_rounded,
+              color: apple.textSecondary,
             ),
     );
   }

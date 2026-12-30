@@ -5,26 +5,30 @@ import 'dart:math' as math;
 import 'package:again/common/const.dart';
 import 'package:again/pages/components/image_thumbnail.dart';
 import 'package:again/pages/components/panel_switcher.dart';
-import 'package:again/services/audio/audio_providers.dart';
-import 'package:again/services/ui/theme/theme_provider.dart';
-import 'package:again/services/ui/theme/ui_settings.dart';
-import 'package:again/services/ui/theme/text_settings.dart';
-import 'package:again/services/ui/ui_providers.dart';
 import 'package:again/pages/lyric/components/empty_lyric.dart';
 import 'package:again/pages/lyric/components/lyric_panel_controls.dart';
+import 'package:again/pages/lyric/components/voice_item_title.dart';
+import 'package:again/services/audio/audio_providers.dart';
+import 'package:again/services/ui/theme/apple_tokens.dart';
+import 'package:again/services/ui/theme/text_settings.dart';
+import 'package:again/services/ui/theme/theme_provider.dart';
+import 'package:again/services/ui/theme/ui_settings.dart';
+import 'package:again/services/ui/ui_providers.dart';
 import 'package:again/utils/log.dart';
 import 'package:charset/charset.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_lyric/lyrics_reader.dart';
 import 'package:flutter_lyric/lyrics_reader_model.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import 'package:path/path.dart' as p;
+
+/// 歌词页封面大圆角半径 (桌面与移动统一)。
+const double kNowPlayingCoverRadius = 18.0;
 
 class LyricBuilder extends ConsumerStatefulWidget {
   const LyricBuilder({super.key, this.topInset = 0});
 
-  /// 状态栏高度 (SafeArea 外的真实值), 用于窄屏参考图比例定位。
+  /// 状态栏高度 + 拖拽指示区高度 (SafeArea 外的真实值), 用于窄屏参考图比例定位。
   final double topInset;
 
   @override
@@ -32,107 +36,122 @@ class LyricBuilder extends ConsumerStatefulWidget {
 }
 
 class _LrcBuilderState extends ConsumerState<LyricBuilder> {
-  static const _previewColorStyleVersion = 3;
+  static const _previewColorStyleVersion = 4;
 
   bool _hasLyric = false;
   bool _readLyric = false;
   String _lastWorkPath = '';
   String _lastCoverPath = '';
+  String _lastLrcPath = '';
+  Future<String>? _lrcFuture;
   String _previewUiKey = '';
   UINetease? _previewUi;
+
+  /// 按音轨路径缓存歌词读取 Future, 避免播放/暂停等重建重复读盘与闪烁。
+  Future<String> _cachedLrcFuture(String playingViPath) {
+    if (_lastLrcPath == playingViPath && _lrcFuture != null) {
+      return _lrcFuture!;
+    }
+    _lastLrcPath = playingViPath;
+    _lrcFuture = _getLrcContent(playingViPath);
+    return _lrcFuture!;
+  }
 
   @override
   Widget build(BuildContext context) {
     final cached =
         ref.watch(voiceItemProvider.select((state) => state.cachedPlayingItem));
-    final playingViPath = cached!.filePath;
+    if (cached == null) {
+      return const EmptyLyric(noAudio: true);
+    }
+    final playingViPath = cached.filePath;
     final workPath = cached.voiceWorkPath;
+    final workCoverPath = ref.watch(
+      voiceWorkProvider.select((state) => state.cachedPlayingItem?.coverPath),
+    );
 
-    // 歌词文字颜色: 默认跟随主题的 onSurface, 可单独设置
     final scheme = Theme.of(context).colorScheme;
+    final apple = context.appleColors;
     final ts = ref.watch(textSettingsProvider).valueOrNull;
     final appearance = ref.watch(uiSettingsProvider).valueOrNull;
     final themeHue = resolveThemeHueSource(scheme, kDefaultThemeSeed);
-    // 当前行未播放部分与其他行同色 (defaultColor 默认纯白太突兀)
-    final lineColor = ts?.lyricColor
-            ?.resolve(scheme.onSurface.withValues(alpha: 0.55), themeHue) ??
-        scheme.onSurface.withValues(alpha: 0.55);
-    // 高亮歌词色: 用户设置优先; 否则自动 (主题色相, 饱和 0.7 明度 0.9)
+
+    // Apple Music 歌词配色:
+    // - 非当前行柔和降至 0.36 不透明度, 聚焦视线;
+    // - 当前行醒目高亮加粗 (用户自定义优先, 默认使用主题强调色或高对比主色)。
+    final defaultLineColor = apple.textPrimary.withValues(alpha: 0.36);
+    final lineColor =
+        ts?.lyricColor?.resolve(defaultLineColor, themeHue) ?? defaultLineColor;
     final highlightColor =
         ts?.lyricHighlightColor?.resolve(scheme.primary, themeHue) ??
-            HSVColor.fromAHSV(1, themeHue.hue, 0.7, 0.9).toColor();
-    // 默认值统一取自 TextSettings() 构造 (单一来源)
+            scheme.primary;
+
     const lyricDefaults = TextSettings();
+    final lyricAlignStr = ts?.lyricAlign ?? lyricDefaults.lyricAlign;
     final lyricUi = _WeightedNeteaseUi(
       defaultSize: ts?.lyricCurrentSize ?? lyricDefaults.lyricCurrentSize,
       otherMainSize: ts?.lyricSize ?? lyricDefaults.lyricSize,
-      currentWeight: fontWeightFor(ts?.lyricCurrentWeight ?? 400),
-      otherWeight: fontWeightFor(ts?.lyricWeight ?? 400),
+      currentWeight: fontWeightFor(
+        ts?.lyricCurrentWeight ?? lyricDefaults.lyricCurrentWeight,
+      ),
+      otherWeight: fontWeightFor(
+        ts?.lyricWeight ?? lyricDefaults.lyricWeight,
+      ),
       defaultColor: lineColor,
       defaultExtColor: lineColor.withValues(alpha: 0.55),
       otherMainColor: lineColor,
       highLightTextColor: highlightColor,
       lineGap: ts?.lyricLineGap ?? lyricDefaults.lyricLineGap,
       lyricAlign:
-          ts?.lyricAlign == 'left' ? LyricAlign.LEFT : LyricAlign.CENTER,
+          lyricAlignStr == 'center' ? LyricAlign.CENTER : LyricAlign.LEFT,
     );
 
-    final appSize = MediaQuery.of(context).size;
-    // 窄屏 (手机竖屏): 封面/歌词改为左右滑动切换 (PanelSwitcher)
+    final appSize = MediaQuery.sizeOf(context);
     final isNarrow = appSize.width < 600;
-    // 左右边距: 左 10% (窄屏 5%), 右 5%
-    final leftMargin = appSize.width * (isNarrow ? 0.05 : 0.10);
-    final rightMargin = appSize.width * 0.05;
 
-    // 高度来自父级约束 (LyricPanel Expanded), 不再假设窗口高度:
-    // 窄屏下 PageView 需要有限高度, 宽屏保留原 "窗口高 - 210" 的布局
     return LayoutBuilder(
       builder: (context, constraints) {
-        final height = math.min(appSize.height - 210.0, constraints.maxHeight);
-        // 封面 30% 宽 (1:1 方形), 封面-歌词间距与左边距一致 10%;
-        // 高度约束: 封面列 (封面 + 倒影 1/3) 总高须 ≤ 歌词区高, 否则溢出;
-        // 窄屏独占一页, 封面可以更大
-        final coverSize = isNarrow
-            ? math.min(appSize.width * 0.55, height * 0.60)
-            : math.min(appSize.width * 0.30, height * 0.60);
-        final coverGap = appSize.width * 0.10;
-        // 歌词列宽 = 窗口宽 - 左边距 - 封面 - 间距 - 右边距 (窄屏独占全宽)
-        final lyricWidth = isNarrow
-            ? appSize.width - leftMargin - rightMargin
-            : appSize.width - leftMargin - coverSize - coverGap - rightMargin;
+        final availableH = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : math.max(appSize.height - 160.0, 240.0);
+        final availableW = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : appSize.width;
 
-        // 封面区 (含加载封面 + 垂直居中偏移)
-        Widget coverSection(double coverSize) {
-          return SizedBox(
-            width: coverSize,
-            child: FutureBuilder<String>(
-              future: _getCoverPath(workPath),
-              builder: (context, snapshot) {
-                if (!snapshot.hasData) return const SizedBox.shrink();
-                // 以封面本体为对象垂直居中
-                return Padding(
-                  padding: EdgeInsets.only(
-                      top: isNarrow ? 0 : (height - coverSize) / 2),
-                  child: _buildCover(
-                    snapshot.data!,
-                    coverSize,
-                    // 倾斜/倒影仅宽屏桌面沿用设置 (窄屏移动端移除)
-                    tilt: isNarrow ? false : (appearance?.coverTilt ?? true),
-                    reflection: isNarrow
-                        ? false
-                        : (appearance?.coverReflection ?? true),
-                    // 宽屏点击看大图; 窄屏长按看大图 (点击留给翻页手势)
-                    allowTapPreview: !isNarrow,
-                    allowLongPressPreview: isNarrow,
-                  ),
-                );
-              },
-            ),
+        Widget buildCoverFuture(
+          double coverSize, {
+          required bool allowTilt,
+          required bool allowReflection,
+          required bool allowTapPreview,
+          required bool allowLongPressPreview,
+        }) {
+          if (workCoverPath != null && workCoverPath.isNotEmpty) {
+            return _AnimatedAlbumCover(
+              coverPath: workCoverPath,
+              size: coverSize,
+              tilt: allowTilt,
+              reflection: allowReflection,
+              allowTapPreview: allowTapPreview,
+              allowLongPressPreview: allowLongPressPreview,
+            );
+          }
+          return FutureBuilder<String>(
+            future: _getCoverPath(workPath),
+            builder: (context, snapshot) {
+              return _AnimatedAlbumCover(
+                coverPath: snapshot.data ?? '',
+                size: coverSize,
+                tilt: allowTilt,
+                reflection: allowReflection,
+                allowTapPreview: allowTapPreview,
+                allowLongPressPreview: allowLongPressPreview,
+              );
+            },
           );
         }
 
-        // 歌词区 (上下边缘渐隐, 营造沉浸感)
-        Widget lyricSection() {
+        // 歌词区 (上下边缘 ShaderMask 丝滑渐隐)
+        Widget lyricSection({required double lyricColumnWidth}) {
           return ShaderMask(
             shaderCallback: (rect) => const LinearGradient(
               begin: Alignment.topCenter,
@@ -141,18 +160,24 @@ class _LrcBuilderState extends ConsumerState<LyricBuilder> {
                 Colors.transparent,
                 Colors.white,
                 Colors.white,
-                Colors.transparent
+                Colors.transparent,
               ],
-              stops: [0.0, 0.14, 0.86, 1.0],
+              stops: [0.0, 0.12, 0.88, 1.0],
             ).createShader(rect),
             blendMode: BlendMode.dstIn,
             child: FutureBuilder<String>(
-              future: _getLrcContent(playingViPath),
+              future: _cachedLrcFuture(playingViPath),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
+                  return const Center(
+                    child: SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  );
                 } else if (snapshot.hasError) {
-                  return const Center(child: Text('Error loading lyrics'));
+                  return const EmptyLyric(haveLyric: true, readLyric: false);
                 } else {
                   try {
                     final lrcContent = snapshot.data ?? '';
@@ -160,9 +185,15 @@ class _LrcBuilderState extends ConsumerState<LyricBuilder> {
                     return _buildLyricsReader(
                       model: cachedLyricModel,
                       lyricUi: lyricUi,
-                      padding: ts?.lyricAlign == 'left'
-                          ? EdgeInsets.only(left: 12, right: lyricWidth * 0.10)
-                          : EdgeInsets.symmetric(horizontal: lyricWidth * 0.10),
+                      padding: lyricAlignStr == 'center'
+                          ? EdgeInsets.symmetric(
+                              horizontal:
+                                  math.max(16.0, lyricColumnWidth * 0.08),
+                            )
+                          : EdgeInsets.only(
+                              left: 12,
+                              right: math.max(20.0, lyricColumnWidth * 0.08),
+                            ),
                       interactive: true,
                       emptyBuilder: () => EmptyLyric(
                         haveLyric: _hasLyric,
@@ -182,86 +213,93 @@ class _LrcBuilderState extends ConsumerState<LyricBuilder> {
           );
         }
 
-        // 窄屏: 封面页与纯歌词页左右滑动切换 (封面区域右划看到完整歌词);
-        // 布局按参考播放器截图像素比例定位 (694x1503):
-        //   标题区 4.2%-10% / 封面约 18%-58% /
-        //   预览约 62%-75% (底部控制区固定在 PageView 外)
+        // 窄屏移动端: 封面页与纯歌词页左右滑动切换 (PanelSwitcher)
         if (isNarrow) {
           final screenH = appSize.height;
-          // 标题区底相对屏顶 = 状态栏 + 标题区 (标题区与 LyricPanel 一致),
-          // Positioned 相对 LyricBuilder 顶 (= 标题区底), 故各区块减去它
-          final titleH = math.max(screenH * 0.058, 56.0);
+          final titleH = math.max(screenH * 0.064, 58.0);
           final contentTop = widget.topInset + titleH;
-          // Android 歌词页封面恢复原比例; 作品条目封面预览的放宽在
-          // image_thumbnail.dart 的对话框中单独处理。
-          final narrowCover = appSize.width * 0.849;
-          final coverTop = screenH * 0.18 - contentTop;
-          final previewTop = screenH * 0.62 - contentTop;
           final progressTop =
-              constraints.maxHeight - 30.0 - lyricPanelControlsHeight;
-          final coverPreviewGap =
-              math.max(30.0, previewTop - (coverTop + narrowCover));
-          final previewHeight = math.max(
-            0.0,
-            progressTop - previewTop - coverPreviewGap,
-          );
+              math.max(0.0, availableH - 24.0 - lyricPanelControlsHeight);
+          final narrowCover =
+              math.min(appSize.width * 0.82, progressTop * 0.68).clamp(140.0, 380.0);
+          final coverTop = math.max(12.0, screenH * 0.175 - contentTop);
+          final previewTop =
+              math.max(coverTop + narrowCover + 22.0, screenH * 0.61 - contentTop);
+          final previewHeight = math.max(0.0, progressTop - previewTop - 16.0);
+
           return PanelSwitcher(
             panels: [
-              // 封面页: 封面/预览/控制区按百分比定位
+              // 封面页: 大圆角封面 + 播放/暂停弹簧缩放 + 可选下方三行歌词预览
               Stack(
                 fit: StackFit.expand,
                 children: [
-                  // 封面: 18% 屏高起, 水平居中, 给三句预览留出空间
                   FutureBuilder<String>(
-                    future: _getLrcContent(playingViPath),
+                    future: _cachedLrcFuture(playingViPath),
                     builder: (context, snapshot) {
                       final noLyric =
                           snapshot.connectionState == ConnectionState.done &&
                               (snapshot.data ?? '').trim().isEmpty;
+                      final hidePreview =
+                          !(appearance?.showCoverLyric ?? true) ||
+                              noLyric ||
+                              previewHeight < 48;
                       final centeredCoverTop =
-                          math.max(0.0, (progressTop - narrowCover) / 2);
+                          math.max(12.0, (progressTop - narrowCover) / 2);
                       return Positioned(
-                        top: noLyric ? centeredCoverTop : coverTop,
+                        top: hidePreview ? centeredCoverTop : coverTop,
                         left: (appSize.width - narrowCover) / 2,
-                        child: coverSection(narrowCover),
+                        child: buildCoverFuture(
+                          narrowCover,
+                          allowTilt: false,
+                          allowReflection: false,
+                          allowTapPreview: false,
+                          allowLongPressPreview: true,
+                        ),
                       );
                     },
                   ),
-                  // 歌词预览: 62% 屏高起 (可在设置中关闭)
-                  if (appearance?.showCoverLyric ?? true)
+                  if ((appearance?.showCoverLyric ?? true) &&
+                      previewHeight >= 48)
                     Positioned(
                       top: previewTop,
                       left: 0,
                       right: 0,
                       child: _buildLyricPreview(
-                          playingViPath,
-                          ts?.lyricPreviewColor?.resolve(lineColor, themeHue) ??
-                              lineColor,
-                          ts?.lyricPreviewHighlightColor
-                                  ?.resolve(highlightColor, themeHue) ??
-                              highlightColor,
-                          ts?.lyricAlign ?? 'left',
-                          math.max(14.0, (ts?.lyricLineGap ?? 25.0) * 0.6),
-                          ts?.lyricPreviewSize ?? 16.0,
-                          ts?.lyricPreviewCurrentSize ??
-                              ts?.lyricPreviewSize ??
-                              16.0,
-                          fontWeightFor(ts?.lyricPreviewWeight ?? 400),
-                          fontWeightFor(ts?.lyricPreviewCurrentWeight ?? 400),
-                          previewHeight),
+                        playingViPath,
+                        ts?.lyricPreviewColor?.resolve(lineColor, themeHue) ??
+                            lineColor,
+                        ts?.lyricPreviewHighlightColor
+                                ?.resolve(highlightColor, themeHue) ??
+                            highlightColor,
+                        lyricAlignStr,
+                        math.max(14.0, (ts?.lyricLineGap ?? 26.0) * 0.58),
+                        ts?.lyricPreviewSize ?? lyricDefaults.lyricPreviewSize,
+                        ts?.lyricPreviewCurrentSize ??
+                            ts?.lyricPreviewSize ??
+                            lyricDefaults.lyricPreviewCurrentSize,
+                        fontWeightFor(
+                          ts?.lyricPreviewWeight ??
+                              lyricDefaults.lyricPreviewWeight,
+                        ),
+                        fontWeightFor(
+                          ts?.lyricPreviewCurrentWeight ??
+                              lyricDefaults.lyricPreviewCurrentWeight,
+                        ),
+                        previewHeight,
+                      ),
                     ),
                 ],
               ),
-              // 纯歌词页: 歌词 14%-80%; 底部控制区由 LyricPanel 固定覆盖。
+              // 纯歌词页: 全幅沉浸滚动歌词
               Stack(
                 fit: StackFit.expand,
                 children: [
                   Positioned(
-                    top: 30.0,
-                    left: 0,
-                    right: 0,
-                    bottom: lyricPanelControlsHeight + 60.0,
-                    child: lyricSection(),
+                    top: 16.0,
+                    left: 12.0,
+                    right: 12.0,
+                    bottom: lyricPanelControlsHeight + 36.0,
+                    child: lyricSection(lyricColumnWidth: availableW - 24.0),
                   ),
                 ],
               ),
@@ -269,146 +307,94 @@ class _LrcBuilderState extends ConsumerState<LyricBuilder> {
           );
         }
 
+        // 宽屏桌面: 经典 Apple Music 左右分栏 (左 ~42% 封面与曲目信息, 右 ~58% 大号左对齐歌词)
+        final horizontalPad =
+            (availableW * 0.055).clamp(24.0, 64.0).toDouble();
+        final columnGap = (availableW * 0.04).clamp(24.0, 48.0).toDouble();
+        final innerWidth = math.max(0.0, availableW - horizontalPad * 2 - columnGap);
+        final leftColumnW = innerWidth * 0.42;
+        final rightColumnW = innerWidth * 0.58;
+
+        final enableTilt = appearance?.coverTilt ?? true;
+        final enableReflection = appearance?.coverReflection ?? false;
+        // 为封面下方曲名/作品副标题 (约 64px) 与可选倒影留出安全空间
+        final maxCoverH = math.max(
+          120.0,
+          (availableH - 116.0) / (enableReflection ? 1.34 : 1.0),
+        );
+        final coverSize = math
+            .min(leftColumnW * 0.80, maxCoverH)
+            .clamp(120.0, 360.0)
+            .toDouble();
+
         return Padding(
-          padding: EdgeInsets.only(left: leftMargin, right: rightMargin),
-          child: SizedBox(
-            width: double.infinity,
-            height: height,
-            // 左: 封面; 右: 歌词
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                coverSection(coverSize),
-                SizedBox(width: coverGap),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 30),
-                    child: lyricSection(),
+          padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // 左列 (42%): 垂直居中展示大圆角封面 (带播放/暂停弹簧缩放) + 曲目主标题 + 作品名副标题
+              Expanded(
+                flex: 42,
+                child: Center(
+                  child: SingleChildScrollView(
+                    clipBehavior: Clip.none,
+                    physics: const NeverScrollableScrollPhysics(),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        buildCoverFuture(
+                          coverSize,
+                          allowTilt: enableTilt,
+                          allowReflection: enableReflection,
+                          allowTapPreview: true,
+                          allowLongPressPreview: false,
+                        ),
+                        SizedBox(height: enableReflection ? 14 : 22),
+                        SizedBox(
+                          width: coverSize,
+                          child: const VoiceItemTitle(
+                            showWorkSubtitle: true,
+                            textAlign: TextAlign.start,
+                            defaultTitleSize: 20.0,
+                            defaultTitleWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ],
-            ),
+              ),
+              SizedBox(width: columnGap),
+              // 右列 (58%): 宽敞的 Apple Music 风格大号歌词
+              Expanded(
+                flex: 58,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 28),
+                  child: lyricSection(lyricColumnWidth: rightColumnW),
+                ),
+              ),
+            ],
           ),
         );
       },
     );
   }
 
-  /// 封面 (+ 可选倒影/3D 倾斜);
-  /// 无封面时显示占位图标块。
-  /// [allowTapPreview] 桌面点击查看大图; [allowLongPressPreview] 移动端长按
-  /// 查看大图 (窄屏点击用于左右翻页, 不占用单击手势)。
-  Widget _buildCover(
-    String coverPath,
-    double size, {
-    bool tilt = true,
-    bool reflection = true,
-    bool allowTapPreview = true,
-    bool allowLongPressPreview = false,
-  }) {
-    final hasCover = coverPath.isNotEmpty && File(coverPath).existsSync();
-    // 大图用原始 FileImage (不经过 ResizeImage), 查看时保留完整分辨率。
-    final previewProvider = hasCover ? FileImage(File(coverPath)) : null;
-
-    void showPreview() {
-      final provider = previewProvider;
-      if (provider != null) {
-        openImageDialog(context, provider);
-      }
-    }
-
-    final onTap =
-        allowTapPreview && previewProvider != null ? showPreview : null;
-    final onLongPress =
-        allowLongPressPreview && previewProvider != null ? showPreview : null;
-
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    final cacheHeight = (size * dpr * 2).round();
-    Widget cover(double w, double h) {
-      if (!hasCover) {
-        // 无封面: 纯 UI 占位 (图标块)
-        final scheme = Theme.of(context).colorScheme;
-        return Container(
-          width: w,
-          height: h,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
-          ),
-          child: Icon(
-            Icons.music_note,
-            size: w * 0.4,
-            color: scheme.onSurface.withValues(alpha: 0.25),
-          ),
-        );
-      }
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Image(
-          image: ResizeImage(FileImage(File(coverPath)), height: cacheHeight),
-          width: w,
-          height: h,
-          fit: BoxFit.cover,
-          filterQuality: FilterQuality.high,
-        ),
-      );
-    }
-
-    final coverBody = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        cover(size, size),
-        if (reflection)
-          // 倒影: 完整 1:1 镜像 (裁剪后的方形封面翻转), 从封面底边向下延伸;
-          // 用 OverflowBox 允许镜像超出显示区, dstIn 只做 alpha 渐隐 (颜色不失真)
-          SizedBox(
-            height: size / 3,
-            child: OverflowBox(
-              maxHeight: size,
-              alignment: Alignment.topCenter,
-              child: ShaderMask(
-                shaderCallback: (rect) => const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0x33FFFFFF), Color(0x00FFFFFF)],
-                  stops: [0.0, 0.33],
-                ).createShader(rect),
-                blendMode: BlendMode.dstIn,
-                child: Transform.flip(flipY: true, child: cover(size, size)),
-              ),
-            ),
-          ),
-      ],
-    );
-    if (!tilt) {
-      // 关闭倾斜: 直接显示封面
-      return GestureDetector(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: coverBody,
-      );
-    }
-    return _TiltCover(
-      coverSize: size,
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: coverBody,
-    );
-  }
-
   /// 使用右侧相同的 LyricsReader, 仅缩小字号/行距并限制显示区域。
   /// 封面预览不可滑动/点击; 对齐方式跟随设置; 上下边缘与右侧歌词一致渐隐。
   Widget _buildLyricPreview(
-      String playingViPath,
-      Color lineColor,
-      Color highlightColor,
-      String lyricAlign,
-      double lineGap,
-      double previewSize,
-      double previewCurrentSize,
-      FontWeight previewWeight,
-      FontWeight previewCurrentWeight,
-      double previewHeight) {
+    String playingViPath,
+    Color lineColor,
+    Color highlightColor,
+    String lyricAlign,
+    double lineGap,
+    double previewSize,
+    double previewCurrentSize,
+    FontWeight previewWeight,
+    FontWeight previewCurrentWeight,
+    double previewHeight,
+  ) {
     return ShaderMask(
       shaderCallback: (rect) => const LinearGradient(
         begin: Alignment.topCenter,
@@ -417,13 +403,13 @@ class _LrcBuilderState extends ConsumerState<LyricBuilder> {
           Colors.transparent,
           Colors.white,
           Colors.white,
-          Colors.transparent
+          Colors.transparent,
         ],
         stops: [0.0, 0.14, 0.86, 1.0],
       ).createShader(rect),
       blendMode: BlendMode.dstIn,
       child: FutureBuilder<String>(
-        future: _getLrcContent(playingViPath),
+        future: _cachedLrcFuture(playingViPath),
         builder: (context, snapshot) {
           final content = snapshot.data ?? '';
           if (content.isEmpty) return const SizedBox.shrink();
@@ -434,21 +420,22 @@ class _LrcBuilderState extends ConsumerState<LyricBuilder> {
               child: _buildLyricsReader(
                 model: model,
                 lyricUi: _getPreviewUi(
-                    lineColor,
-                    highlightColor,
-                    lineGap,
-                    previewSize,
-                    previewCurrentSize,
-                    previewWeight,
-                    previewCurrentWeight,
-                    lyricAlign),
-                padding: lyricAlign == 'left'
-                    ? const EdgeInsets.only(left: 12, right: 24)
-                    : const EdgeInsets.symmetric(horizontal: 24),
+                  lineColor,
+                  highlightColor,
+                  lineGap,
+                  previewSize,
+                  previewCurrentSize,
+                  previewWeight,
+                  previewCurrentWeight,
+                  lyricAlign,
+                ),
+                padding: lyricAlign == 'center'
+                    ? const EdgeInsets.symmetric(horizontal: 24)
+                    : const EdgeInsets.only(left: 24, right: 24),
                 interactive: false,
               ),
             );
-          } catch (e) {
+          } catch (_) {
             return const SizedBox.shrink();
           }
         },
@@ -457,7 +444,7 @@ class _LrcBuilderState extends ConsumerState<LyricBuilder> {
   }
 
   /// 右侧歌词与封面预览共用的渲染入口。
-  /// [interactive] 为 false 时，保留自动跟随播放与逐字高亮，但屏蔽所有输入。
+  /// [interactive] 为 false 时, 保留自动跟随播放与逐字高亮, 但屏蔽所有输入。
   Widget _buildLyricsReader({
     required LyricsReaderModel model,
     required UINetease lyricUi,
@@ -472,19 +459,24 @@ class _LrcBuilderState extends ConsumerState<LyricBuilder> {
         final isPlaying =
             ref.watch(audioProvider.select((state) => state.isPlaying));
         final appearance = ref.watch(uiSettingsProvider).valueOrNull;
+        final apple = context.appleColors;
+        final scheme = Theme.of(context).colorScheme;
         final showHoverTime = appearance?.showHoverTime ?? true;
-        // 起始时间颜色: 用户设置优先, 否则默认白色 45% 透明
+
+        // 起始时间颜色: 用户设置优先, 否则自适应深浅模式的柔和次级文字色
+        final defaultHoverTimeColor = apple.textSecondary;
         final hoverTimeColor = interactive && showHoverTime
             ? ref
                     .watch(textSettingsProvider)
                     .valueOrNull
                     ?.hoverTimeColor
                     ?.resolve(
-                        Colors.white.withValues(alpha: 0.45),
-                        resolveThemeHueSource(Theme.of(context).colorScheme,
-                            kDefaultThemeSeed)) ??
-                Colors.white.withValues(alpha: 0.45)
+                      defaultHoverTimeColor,
+                      resolveThemeHueSource(scheme, kDefaultThemeSeed),
+                    ) ??
+                defaultHoverTimeColor
             : null;
+
         final reader = LyricsReader(
           model: model,
           position: position.inMilliseconds,
@@ -499,13 +491,13 @@ class _LrcBuilderState extends ConsumerState<LyricBuilder> {
                   }
                 }
               : null,
-          hoverColor: interactive ? Colors.white : null,
+          // 悬停某行时的克制圆角高亮反馈 (深浅自适应)
+          hoverColor:
+              interactive ? (apple.isDark ? Colors.white : Colors.black) : null,
           hoverTimeColor: hoverTimeColor,
-          hoverTimeSize: appearance?.hoverTimeSize ?? 14,
+          hoverTimeSize: appearance?.hoverTimeSize ?? 13,
           hoverTimeWeight: appearance?.hoverTimeWeight ?? 400,
-          // 点击波纹用主题默认 splashColor (中性灰), 与作品/音轨列表的
-          // 普通 InkWell 反馈一致, 不随主题主色。
-          rippleColor: interactive ? Theme.of(context).splashColor : null,
+          rippleColor: interactive ? apple.hoverFill : null,
           lyricUi: lyricUi,
           // 手动滚动歌词后, 等待该时长再自动滚回当前播放行 (设置可调)
           waitMilliseconds: (appearance?.lyricScrollBackSeconds ??
@@ -521,14 +513,15 @@ class _LrcBuilderState extends ConsumerState<LyricBuilder> {
 
   /// UI 实例也必须稳定, 否则 flutter_lyric 会把样式变化当成重置请求。
   UINetease _getPreviewUi(
-      Color lineColor,
-      Color highlightColor,
-      double lineGap,
-      double previewSize,
-      double previewCurrentSize,
-      FontWeight previewWeight,
-      FontWeight previewCurrentWeight,
-      String lyricAlign) {
+    Color lineColor,
+    Color highlightColor,
+    double lineGap,
+    double previewSize,
+    double previewCurrentSize,
+    FontWeight previewWeight,
+    FontWeight previewCurrentWeight,
+    String lyricAlign,
+  ) {
     final key =
         '$_previewColorStyleVersion-${lineColor.toARGB32()}-${highlightColor.toARGB32()}-$lineGap-$previewSize-$previewCurrentSize-$previewWeight-$previewCurrentWeight-$lyricAlign';
     if (_previewUi == null || _previewUiKey != key) {
@@ -543,7 +536,7 @@ class _LrcBuilderState extends ConsumerState<LyricBuilder> {
         otherMainColor: lineColor,
         highLightTextColor: highlightColor,
         lineGap: lineGap,
-        lyricAlign: lyricAlign == 'left' ? LyricAlign.LEFT : LyricAlign.CENTER,
+        lyricAlign: lyricAlign == 'center' ? LyricAlign.CENTER : LyricAlign.LEFT,
       );
     }
     return _previewUi!;
@@ -574,14 +567,12 @@ class _LrcBuilderState extends ConsumerState<LyricBuilder> {
   }
 
   Future<String> _getLrcContent(String playingViPath) async {
-    // 定义可能的扩展名优先级
     final oldExt = p.extension(playingViPath);
     final extensions = ['.lrc', '$oldExt.lrc', '.vtt', '$oldExt.vtt', '.qrc'];
 
     File? targetFile;
     String? foundPath;
 
-    // 1. 依次尝试查找文件
     for (var ext in extensions) {
       final path = p.setExtension(playingViPath, ext);
       final file = File(path);
@@ -592,26 +583,20 @@ class _LrcBuilderState extends ConsumerState<LyricBuilder> {
       }
     }
 
-    // 2. 如果都没找到
     if (targetFile == null) {
       _hasLyric = false;
       _readLyric = false;
       return '';
     }
 
-    // 3. 开始读取找到的文件
     try {
       _hasLyric = true;
       final bytes = await targetFile.readAsBytes();
-
-      // 使用 charset 探测编码（处理 GBK 等老旧 LRC 编码）
       final encoding = Charset.detect(bytes) ?? utf8;
       final result = encoding.decode(bytes);
-
       _readLyric = true;
       return result;
     } catch (e) {
-      // 这里的错误通常是权限或文件损坏
       Log.error('Error reading lyric file: $foundPath\n'
           'unhandled error: $e');
       _readLyric = false;
@@ -624,9 +609,180 @@ class _LrcBuilderState extends ConsumerState<LyricBuilder> {
   }
 }
 
-/// 悬停 3D 倾斜封面: 鼠标在封面边缘时, 该侧向远离用户的方向倾斜,
-/// 并叠加顶部光源响应 — 上半部分后仰时顶部反光变浅, 下半部分后仰时顶部变暗。
-/// 倒影随封面一起倾斜 (被动跟随); 点击行为由平台布局决定。
+/// Apple Music 风格大圆角专辑封面:
+/// - 18px 圆角 + 多层弥散阴影;
+/// - 监听播放/暂停状态驱动弹簧感缩放动效 (播放 1.0 / 暂停 0.90, 320ms easeOutCubic);
+/// - 桌面端默认启用悬停 3D 倾斜与光影动效, 并兼容可选封面倒影。
+class _AnimatedAlbumCover extends ConsumerWidget {
+  const _AnimatedAlbumCover({
+    required this.coverPath,
+    required this.size,
+    required this.tilt,
+    required this.reflection,
+    required this.allowTapPreview,
+    required this.allowLongPressPreview,
+  });
+
+  final String coverPath;
+  final double size;
+  final bool tilt;
+  final bool reflection;
+  final bool allowTapPreview;
+  final bool allowLongPressPreview;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isPlaying =
+        ref.watch(audioProvider.select((state) => state.isPlaying));
+    final apple = context.appleColors;
+    final isDark = apple.isDark;
+    final hasCover = coverPath.isNotEmpty && File(coverPath).existsSync();
+    final previewProvider = hasCover ? FileImage(File(coverPath)) : null;
+
+    void showPreview() {
+      final provider = previewProvider;
+      if (provider != null) {
+        openImageDialog(context, provider);
+      }
+    }
+
+    final onTap =
+        allowTapPreview && previewProvider != null ? showPreview : null;
+    final onLongPress =
+        allowLongPressPreview && previewProvider != null ? showPreview : null;
+
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheHeight = (size * dpr * 2).round().clamp(128, 1600);
+    final radius = BorderRadius.circular(kNowPlayingCoverRadius);
+
+    Widget buildArtwork(double w, double h, {bool withShadow = true}) {
+      Widget inner;
+      if (!hasCover) {
+        inner = Container(
+          width: w,
+          height: h,
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            color: apple.card,
+            border: Border.all(color: apple.hairline, width: 0.5),
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            Icons.music_note_rounded,
+            size: w * 0.36,
+            color: apple.textTertiary,
+          ),
+        );
+      } else {
+        inner = ClipRRect(
+          borderRadius: radius,
+          child: Image(
+            image: ResizeImage(FileImage(File(coverPath)), height: cacheHeight),
+            width: w,
+            height: h,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.high,
+            gaplessPlayback: true,
+          ),
+        );
+      }
+
+      if (!withShadow) return inner;
+
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+        width: w,
+        height: h,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: Border.all(color: apple.hairline, width: 0.5),
+          boxShadow: [
+            // 远景大范围柔和弥散阴影
+            BoxShadow(
+              color: Colors.black.withValues(
+                alpha: isPlaying
+                    ? (isDark ? 0.52 : 0.20)
+                    : (isDark ? 0.34 : 0.12),
+              ),
+              blurRadius: isPlaying ? 38 : 22,
+              spreadRadius: isPlaying ? 2 : 0,
+              offset: Offset(0, isPlaying ? 18 : 10),
+            ),
+            // 近景轮廓接触阴影
+            BoxShadow(
+              color: Colors.black.withValues(
+                alpha: isPlaying
+                    ? (isDark ? 0.34 : 0.10)
+                    : (isDark ? 0.22 : 0.06),
+              ),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: inner,
+      );
+    }
+
+    final coverBody = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        buildArtwork(size, size, withShadow: true),
+        if (reflection)
+          SizedBox(
+            height: size / 3,
+            child: OverflowBox(
+              maxHeight: size,
+              alignment: Alignment.topCenter,
+              child: ShaderMask(
+                shaderCallback: (rect) => const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x33FFFFFF), Color(0x00FFFFFF)],
+                  stops: [0.0, 0.33],
+                ).createShader(rect),
+                blendMode: BlendMode.dstIn,
+                child: Transform.flip(
+                  flipY: true,
+                  child: buildArtwork(size, size, withShadow: false),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+
+    final interactiveCover = tilt
+        ? _TiltCover(
+            key: const Key('lyric_cover_tilt'),
+            coverSize: size,
+            onTap: onTap,
+            onLongPress: onLongPress,
+            child: coverBody,
+          )
+        : MouseRegion(
+            cursor: onTap != null
+                ? SystemMouseCursors.click
+                : SystemMouseCursors.basic,
+            child: GestureDetector(
+              onTap: onTap,
+              onLongPress: onLongPress,
+              child: coverBody,
+            ),
+          );
+
+    return AnimatedScale(
+      key: const Key('lyric_cover_scale'),
+      scale: isPlaying ? 1.0 : 0.90,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+      child: interactiveCover,
+    );
+  }
+}
+
+/// 悬停 3D 倾斜封面 (桌面端默认开启, 可在设置页关闭)。
 class _TiltCover extends StatefulWidget {
   final Widget child;
   final double coverSize;
@@ -634,6 +790,7 @@ class _TiltCover extends StatefulWidget {
   final VoidCallback? onLongPress;
 
   const _TiltCover({
+    super.key,
     required this.child,
     required this.coverSize,
     this.onTap,
@@ -645,7 +802,6 @@ class _TiltCover extends StatefulWidget {
 }
 
 class _TiltCoverState extends State<_TiltCover> {
-  /// 鼠标相对封面本体的偏移 (-1..1), 0 表示回到水平。
   double _tx = 0;
   double _ty = 0;
 
@@ -654,32 +810,28 @@ class _TiltCoverState extends State<_TiltCover> {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        // 整组 (封面+倒影) 倾斜
         TweenAnimationBuilder<Offset>(
           tween: Tween(begin: Offset.zero, end: Offset(_tx, _ty)),
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeOut,
           builder: (context, t, child) {
-            const maxAngle = 0.12; // 约 7°
-            // 鼠标在的那一侧向远离用户的方向倾斜
+            const maxAngle = 0.12;
             final angleX = t.dy * maxAngle;
             final angleY = -t.dx * maxAngle;
             final strength = t.dy.abs().clamp(0.0, 1.0);
-            // 顶部光源: 上半部分后仰 (t.dy<0) → 顶部反光变浅;
-            // 下半部分后仰 (t.dy>0) → 上表面背光, 顶部变暗
             final overlay = DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(kNowPlayingCoverRadius),
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: t.dy < 0
                       ? [
-                          Colors.white.withValues(alpha: 0.35 * strength),
+                          Colors.white.withValues(alpha: 0.30 * strength),
                           Colors.transparent,
                         ]
                       : [
-                          Colors.black.withValues(alpha: 0.35 * strength),
+                          Colors.black.withValues(alpha: 0.30 * strength),
                           Colors.transparent,
                         ],
                 ),
@@ -692,9 +844,9 @@ class _TiltCoverState extends State<_TiltCover> {
                 ..rotateX(angleX)
                 ..rotateY(angleY),
               child: Stack(
+                clipBehavior: Clip.none,
                 children: [
                   child!,
-                  // 光照遮罩只覆盖封面本体区域
                   Positioned(
                     top: 0,
                     left: 0,
@@ -708,16 +860,18 @@ class _TiltCoverState extends State<_TiltCover> {
           },
           child: widget.child,
         ),
-        // 鼠标交互层: 只覆盖封面本体区域 (倒影不响应)
         Positioned(
           width: widget.coverSize,
           height: widget.coverSize,
           child: MouseRegion(
+            cursor: widget.onTap != null
+                ? SystemMouseCursors.click
+                : SystemMouseCursors.basic,
             onHover: (event) {
-              final tx =
-                  ((event.localPosition.dx / widget.coverSize) - 0.5) * 2;
-              final ty =
-                  ((event.localPosition.dy / widget.coverSize) - 0.5) * 2;
+              final tx = (((event.localPosition.dx / widget.coverSize) - 0.5) * 2)
+                  .clamp(-1.0, 1.0);
+              final ty = (((event.localPosition.dy / widget.coverSize) - 0.5) * 2)
+                  .clamp(-1.0, 1.0);
               if (tx != _tx || ty != _ty) {
                 setState(() {
                   _tx = tx;

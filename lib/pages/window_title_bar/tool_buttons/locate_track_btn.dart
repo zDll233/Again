@@ -1,3 +1,4 @@
+import 'package:again/services/ui/theme/apple_tokens.dart';
 import 'package:again/services/ui/ui_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,8 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 class LocateTrackBtn extends ConsumerWidget {
   const LocateTrackBtn({
     super.key,
-    this.buttonWidth = 46.0,
-    this.buttonHeight = 40.0,
+    this.buttonWidth = 34.0,
+    this.buttonHeight = 34.0,
   });
 
   final double buttonWidth;
@@ -15,23 +16,24 @@ class LocateTrackBtn extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final apple = context.appleColors;
     return IconButton(
       onPressed: ref.read(uiServiceProvider).onLocateBtnPressed,
-      style: ButtonStyle(
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        ),
+      style: IconButton.styleFrom(
+        hoverColor: apple.hoverFill,
+        highlightColor: apple.selectedFill,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
-      iconSize: 20,
+      iconSize: 19,
       padding: EdgeInsets.zero,
       constraints: BoxConstraints.tightFor(
         width: buttonWidth,
         height: buttonHeight,
       ),
       tooltip: '定位到当前音轨',
-      icon: const Icon(
-        Icons.location_searching,
-        color: Color.fromRGBO(255, 255, 255, 0.5),
+      icon: Icon(
+        Icons.my_location_rounded,
+        color: apple.textSecondary,
       ),
     );
   }

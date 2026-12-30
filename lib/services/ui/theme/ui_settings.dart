@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:again/common/const.dart';
+import 'package:again/utils/log.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// UI 外观设置 (封面/滑块/列表布局, 与文字设置分离, config.json 键均可选)。
@@ -11,6 +13,7 @@ class UiSettings {
   final double sliderThickness; // 进度条/音量条轨道粗细
   final double sliderThumbSize; // 滑块圆点大小 (半径)
   final String listDensity; // 列表密度 'compact' | 'comfortable'
+  final String worksViewMode; // 作品库视图模式 'grid' | 'list'
   final bool showHoverTime; // 歌词 hover 行起始时间
   final double hoverTimeSize; // hover 行起始时间字号
   final int hoverTimeWeight; // hover 行起始时间字重 (400 常规 / 700 粗体)
@@ -30,17 +33,25 @@ class UiSettings {
 
   const UiSettings({
     this.coverTilt = true,
-    this.coverReflection = true,
+    this.coverReflection = false,
     this.showSliderThumb = false,
     this.sliderThickness = 1,
     this.sliderThumbSize = 5,
     this.listDensity = 'comfortable',
+    this.worksViewMode = kDefaultWorksViewMode,
     this.showHoverTime = true,
     this.hoverTimeSize = 14,
     this.hoverTimeWeight = 400,
     this.showCoverLyric = true,
     this.lyricScrollBackSeconds = defaultLyricScrollBackSeconds,
   });
+
+  /// 读取 config 中的作品视图模式 ('grid' | 'list'), 缺失/非法回退默认网格。
+  static String worksViewModeFromConfig(Map<String, dynamic> config) {
+    return config['worksViewMode'] == kWorksViewList
+        ? kWorksViewList
+        : kWorksViewGrid;
+  }
 
   /// 读取 config 中的歌词滚动回正延迟 (秒):
   /// 缺失/非数字时回退默认值, 越界时收敛到可调范围
@@ -60,7 +71,7 @@ class UiSettings {
     final hoverTimeSize = config['hoverTimeSize'];
     return UiSettings(
       coverTilt: config['coverTilt'] != false,
-      coverReflection: config['coverReflection'] != false,
+      coverReflection: config['coverReflection'] == true,
       showSliderThumb: config['showSliderThumb'] == true,
       sliderThickness: thickness is num
           ? thickness.toDouble()
@@ -68,6 +79,7 @@ class UiSettings {
       sliderThumbSize: thumbSize is num ? thumbSize.toDouble() : 5,
       listDensity:
           config['listDensity'] == 'compact' ? 'compact' : 'comfortable',
+      worksViewMode: worksViewModeFromConfig(config),
       showHoverTime: config['showHoverTime'] != false,
       hoverTimeSize: hoverTimeSize is num ? hoverTimeSize.toDouble() : 14,
       hoverTimeWeight: config['hoverTimeWeight'] == 700 ? 700 : 400,
@@ -84,6 +96,7 @@ class UiSettings {
     'sliderThickness',
     'sliderThumbSize',
     'listDensity',
+    'worksViewMode',
     'showHoverTime',
     'hoverTimeSize',
     'hoverTimeWeight',
@@ -96,3 +109,48 @@ final uiSettingsProvider = FutureProvider.autoDispose<UiSettings>((ref) async {
   final config = await ref.read(configJsonProvider).read();
   return UiSettings.fromConfig(config);
 });
+
+/// 作品库视图模式状态 ('grid' | 'list'): 立即响应切换并持久化到 config.json。
+class WorksViewModeNotifier extends Notifier<String> {
+  String? _pendingMode;
+
+  @override
+  String build() {
+    final fromConfig = ref.watch(
+      uiSettingsProvider.select((async) => async.valueOrNull?.worksViewMode),
+    );
+    return _pendingMode ?? fromConfig ?? kDefaultWorksViewMode;
+  }
+
+  void setMode(String mode, {bool persist = true}) {
+    final normalized =
+        mode == kWorksViewList ? kWorksViewList : kWorksViewGrid;
+    if (state == normalized && _pendingMode == null) return;
+    _pendingMode = normalized;
+    state = normalized;
+    if (persist) {
+      unawaited(_persist(normalized));
+    }
+  }
+
+  void toggle() {
+    setMode(state == kWorksViewGrid ? kWorksViewList : kWorksViewGrid);
+  }
+
+  Future<void> _persist(String mode) async {
+    try {
+      await ref
+          .read(configJsonProvider)
+          .mutate((config) => {...config, 'worksViewMode': mode});
+      if (_pendingMode == mode) {
+        _pendingMode = null;
+      }
+      ref.invalidate(uiSettingsProvider);
+    } catch (error, stackTrace) {
+      Log.error('Error persisting worksViewMode.\n$error.\n$stackTrace');
+    }
+  }
+}
+
+final worksViewModeProvider =
+    NotifierProvider<WorksViewModeNotifier, String>(WorksViewModeNotifier.new);

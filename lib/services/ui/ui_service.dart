@@ -26,6 +26,9 @@ class UIService {
   final worksScrollController = ItemScrollController();
   final tracksScrollController = ItemScrollController();
 
+  /// 网格视图下的作品定位回调 (由 WorksListView 注册/注销)。
+  void Function(int index)? worksGridScrollToIndex;
+
   Future<void> filterSelected() async {
     final voiceWorkNotifier = ref.read(voiceWorkProvider.notifier);
 
@@ -231,8 +234,18 @@ class UIService {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       scrollToIndex(cateScrollController, 0);
       scrollToIndex(cvScrollController, 0);
-      scrollToIndex(worksScrollController, 0);
+      scrollWorksToIndex(0);
     });
+  }
+
+  /// 滚动作品区域到指定索引 (自动适配列表视图与网格视图)。
+  void scrollWorksToIndex(int index) {
+    if (index < 0) return;
+    if (worksScrollController.isAttached) {
+      scrollToIndex(worksScrollController, index);
+    } else {
+      worksGridScrollToIndex?.call(index);
+    }
   }
 
   void scrollToIndex(ItemScrollController controller, int index,
@@ -286,8 +299,7 @@ class UIService {
         scrollToIndex(
             cateScrollController, ref.read(categoryProvider).selectedIndex);
         scrollToIndex(cvScrollController, ref.read(cvProvider).selectedIndex);
-        scrollToIndex(
-            worksScrollController, ref.read(voiceWorkProvider).selectedIndex);
+        scrollWorksToIndex(ref.read(voiceWorkProvider).selectedIndex);
 
         // final tracksIdx = ref.read(audioProvider).isShufflePlay
         //     ? ref.read(voiceItemProvider).selectedIndex
@@ -331,16 +343,19 @@ class UIService {
 
   /// 应用窗口背景效果: transparent 全透明 / acrylic 毛玻璃 / opaque 不透明。
   /// 仅 Windows 生效 (系统级 acrylic 窗口效果)。
-  Future<void> applyWindowEffect(String effect) async {
+  Future<void> applyWindowEffect(String effect, {bool isDark = true}) async {
     if (Platform.isWindows) {
-      await applyWindowEffectStandalone(effect);
+      await applyWindowEffectStandalone(effect, isDark: isDark);
     }
   }
 }
 
 /// 独立应用窗口背景效果 (不依赖 Riverpod, 供启动早期 main.dart 在窗口
 /// 显示前调用, 避免启动后效果延迟出现)。
-Future<void> applyWindowEffectStandalone(String effect) async {
+Future<void> applyWindowEffectStandalone(
+  String effect, {
+  bool isDark = true,
+}) async {
   if (const bool.fromEnvironment('OPAQUE_BG')) return;
   try {
     Log.info('applyWindowEffect: $effect');
@@ -355,7 +370,7 @@ Future<void> applyWindowEffectStandalone(String effect) async {
       case WINDOW_EFFECT_OPAQUE:
         await Window.setEffect(
           effect: WindowEffect.solid,
-          color: const Color(0xFF202024),
+          color: isDark ? const Color(0xFF141416) : const Color(0xFFFFFFFF),
         );
         await resetWindowBackdropResidue();
       default: // WINDOW_EFFECT_ACRYLIC

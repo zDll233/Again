@@ -97,12 +97,12 @@ class TextSettings {
   const TextSettings({
     this.panelTextSize = 14,
     this.panelTitleSize = 14,
-    this.progressTextSize = 16,
+    this.progressTextSize = 12,
     this.lyricTitleSize = 28,
     this.lyricSize = 18,
     this.lyricPreviewSize = 16,
     this.lyricPreviewCurrentSize = 16,
-    this.lyricCurrentSize = 18,
+    this.lyricCurrentSize = 24,
     this.panelTextColor,
     this.panelTitleColor,
     this.progressTextColor,
@@ -112,15 +112,15 @@ class TextSettings {
     this.lyricPreviewColor,
     this.lyricTitleColor,
     this.hoverTimeColor,
-    this.lyricLineGap = 25,
+    this.lyricLineGap = 26,
     this.lyricAlign = 'left',
-    // 默认值 = 当前真实渲染效果 (面板标题经 titleSmall 扁平化为 w700, 其余 400)
+    // 默认值: 面板标题与当前播放歌词行 w700 强调, 其余 w400
     this.panelTextWeight = 400,
     this.panelTitleWeight = 700,
     this.progressTextWeight = 400,
     this.lyricTitleWeight = 400,
     this.lyricWeight = 400,
-    this.lyricCurrentWeight = 400,
+    this.lyricCurrentWeight = 700,
     this.lyricPreviewWeight = 400,
     this.lyricPreviewCurrentWeight = 400,
   });
@@ -131,8 +131,10 @@ class TextSettings {
       return v is num ? v.toDouble() : fallback;
     }
 
-    // 字重: 只认显式 700, 缺失/非法值回退该位置默认 (与字号同语义)
-    int weight(String key, int fallback) => config[key] == 700 ? 700 : fallback;
+    // 字重: 只认显式 400/700, 缺失/非法值回退该位置默认 (与字号同语义)
+    int weight(String key, int fallback) => config[key] == 700
+        ? 700
+        : (config[key] == 400 ? 400 : fallback);
 
     ColorSetting? color(String baseKey) {
       if (config['${baseKey}Theme'] == true) {
@@ -155,19 +157,19 @@ class TextSettings {
     return TextSettings(
       panelTextSize: size('panelTextSize', 14),
       panelTitleSize: size('panelTitleSize', 14),
-      progressTextSize: size('progressTextSize', 16),
+      progressTextSize: size('progressTextSize', 12),
       lyricTitleSize: size('lyricTitleSize', 28),
       lyricSize: size('lyricSize', 18),
       lyricPreviewSize: size('lyricPreviewSize', 16),
       lyricPreviewCurrentSize:
           size('lyricPreviewCurrentSize', size('lyricPreviewSize', 16)),
-      lyricCurrentSize: size('lyricCurrentSize', 18),
+      lyricCurrentSize: size('lyricCurrentSize', 24),
       panelTextWeight: weight('panelTextWeight', 400),
       panelTitleWeight: weight('panelTitleWeight', 700),
       progressTextWeight: weight('progressTextWeight', 400),
       lyricTitleWeight: weight('lyricTitleWeight', 400),
       lyricWeight: weight('lyricWeight', 400),
-      lyricCurrentWeight: weight('lyricCurrentWeight', 400),
+      lyricCurrentWeight: weight('lyricCurrentWeight', 700),
       lyricPreviewWeight: weight('lyricPreviewWeight', 400),
       lyricPreviewCurrentWeight: weight('lyricPreviewCurrentWeight', 400),
       panelTextColor: color('panelTextColor'),
@@ -179,7 +181,7 @@ class TextSettings {
       lyricPreviewColor: color('lyricPreviewColor'),
       lyricTitleColor: color('lyricTitleColor'),
       hoverTimeColor: color('hoverTimeColor'),
-      lyricLineGap: size('lyricLineGap', 25),
+      lyricLineGap: size('lyricLineGap', 26),
       lyricAlign: config['lyricAlign'] == 'center' ? 'center' : 'left',
     );
   }

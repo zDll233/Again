@@ -1,5 +1,6 @@
 import 'package:again/pages/window_title_bar/caption_buttons/window_button_color_theme.dart';
 import 'package:again/pages/window_title_bar/caption_buttons/window_caption_button_icon.dart';
+import 'package:again/services/ui/theme/apple_tokens.dart';
 import 'package:again/services/ui/ui_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,55 +11,59 @@ const _kIconChromeMaximize = 'icon_chrome_maximize';
 const _kIconChromeMinimize = 'icon_chrome_minimize';
 const _kIconChromeUnmaximize = 'icon_chrome_unmaximize';
 
-const _buttonBgColorScheme = ButtonBgColorScheme(
-  normal: Color.fromRGBO(255, 255, 255, 0.0),
-  hovered: Color.fromRGBO(255, 255, 255, 0.1),
-  pressed: Color.fromRGBO(255, 255, 255, 0.2),
-);
+ButtonBgColorScheme _adaptiveBgScheme(AppleColors apple) => ButtonBgColorScheme(
+      normal: Colors.transparent,
+      hovered: apple.hoverFill,
+      pressed: apple.selectedFill,
+    );
 
-const _buttonIconColorScheme = ButtonIconColorScheme(
-  normal: Color.fromRGBO(255, 255, 255, 0.5),
-  hovered: Color.fromRGBO(255, 255, 255, 1.0),
-  pressed: Color.fromRGBO(255, 255, 255, 1.0),
-  disabled: Color.fromRGBO(255, 255, 255, 0.5),
-);
+ButtonIconColorScheme _adaptiveIconScheme(AppleColors apple) =>
+    ButtonIconColorScheme(
+      normal: apple.textSecondary,
+      hovered: apple.textPrimary,
+      pressed: apple.textPrimary,
+      disabled: apple.textTertiary,
+    );
 
 const _closeButtonBgColorScheme = ButtonBgColorScheme(
-  normal: Color.fromRGBO(211, 47, 47, 0.0),
-  hovered: Color.fromRGBO(211, 47, 47, 0.5),
-  pressed: Color.fromRGBO(183, 28, 28, 0.5),
+  normal: Colors.transparent,
+  hovered: Color(0xFFE81123),
+  pressed: Color(0xFFC40F1E),
 );
 
-const _closeButtonIconColorScheme = ButtonIconColorScheme(
-  normal: Color.fromRGBO(255, 255, 255, 0.5),
-  hovered: Color.fromRGBO(255, 255, 255, 1.0),
-  pressed: Color.fromRGBO(255, 255, 255, 1.0),
-  disabled: Color.fromRGBO(255, 255, 255, 0.5),
-);
+ButtonIconColorScheme _adaptiveCloseIconScheme(AppleColors apple) =>
+    ButtonIconColorScheme(
+      normal: apple.textSecondary,
+      hovered: Colors.white,
+      pressed: Colors.white,
+      disabled: apple.textTertiary,
+    );
 
 class MinimizeButton extends ConsumerWidget {
   const MinimizeButton({
     super.key,
-    this.minWidth = 46.0,
-    this.minHeight = 32.0,
+    this.minWidth = 44.0,
+    this.minHeight = 48.0,
   });
 
   final double minWidth;
   final double minHeight;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final apple = context.appleColors;
     return WindowButton(
       iconName: _kIconChromeMinimize,
       onPressed: () async {
-        bool isMinimized = await windowManager.isMinimized();
+        final isMinimized = await windowManager.isMinimized();
         if (isMinimized) {
           windowManager.restore();
         } else {
           windowManager.minimize();
         }
       },
-      buttonBgColorScheme: _buttonBgColorScheme,
-      buttonIconColorScheme: _buttonIconColorScheme,
+      buttonBgColorScheme: _adaptiveBgScheme(apple),
+      buttonIconColorScheme: _adaptiveIconScheme(apple),
       minWidth: minWidth,
       minHeight: minHeight,
     );
@@ -68,8 +73,8 @@ class MinimizeButton extends ConsumerWidget {
 class MaximizeButton extends ConsumerStatefulWidget {
   const MaximizeButton({
     super.key,
-    this.minWidth = 46.0,
-    this.minHeight = 32.0,
+    this.minWidth = 44.0,
+    this.minHeight = 48.0,
   });
 
   final double minWidth;
@@ -110,7 +115,6 @@ class _MaximizeButtonState extends ConsumerState<MaximizeButton>
 
   @override
   void onWindowFocus() {
-    // Make sure to call once.
     setState(() {});
   }
 
@@ -121,6 +125,9 @@ class _MaximizeButtonState extends ConsumerState<MaximizeButton>
 
   @override
   Widget build(BuildContext context) {
+    final apple = context.appleColors;
+    final bgScheme = _adaptiveBgScheme(apple);
+    final iconScheme = _adaptiveIconScheme(apple);
     return FutureBuilder<bool>(
       future: windowManager.isMaximized(),
       builder: (BuildContext context, AsyncSnapshot<bool> snapshot) {
@@ -128,16 +135,16 @@ class _MaximizeButtonState extends ConsumerState<MaximizeButton>
             ? WindowButton(
                 iconName: _kIconChromeUnmaximize,
                 onPressed: () => windowManager.unmaximize(),
-                buttonBgColorScheme: _buttonBgColorScheme,
-                buttonIconColorScheme: _buttonIconColorScheme,
+                buttonBgColorScheme: bgScheme,
+                buttonIconColorScheme: iconScheme,
                 minWidth: widget.minWidth,
                 minHeight: widget.minHeight,
               )
             : WindowButton(
                 iconName: _kIconChromeMaximize,
                 onPressed: () => windowManager.maximize(),
-                buttonBgColorScheme: _buttonBgColorScheme,
-                buttonIconColorScheme: _buttonIconColorScheme,
+                buttonBgColorScheme: bgScheme,
+                buttonIconColorScheme: iconScheme,
                 minWidth: widget.minWidth,
                 minHeight: widget.minHeight,
               );
@@ -149,8 +156,8 @@ class _MaximizeButtonState extends ConsumerState<MaximizeButton>
 class CloseBtn extends ConsumerWidget {
   const CloseBtn({
     super.key,
-    this.minWidth = 46.0,
-    this.minHeight = 32.0,
+    this.minWidth = 44.0,
+    this.minHeight = 48.0,
   });
 
   final double minWidth;
@@ -158,11 +165,12 @@ class CloseBtn extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final apple = context.appleColors;
     return WindowButton(
       iconName: _kIconChromeClose,
       onPressed: () => windowManager.close(),
       buttonBgColorScheme: _closeButtonBgColorScheme,
-      buttonIconColorScheme: _closeButtonIconColorScheme,
+      buttonIconColorScheme: _adaptiveCloseIconScheme(apple),
       minWidth: minWidth,
       minHeight: minHeight,
     );
@@ -176,8 +184,8 @@ class WindowButton extends StatefulWidget {
     required this.onPressed,
     required this.buttonBgColorScheme,
     required this.buttonIconColorScheme,
-    this.minWidth = 46,
-    this.minHeight = 32,
+    this.minWidth = 44,
+    this.minHeight = 48,
   });
 
   final String iconName;
@@ -218,8 +226,8 @@ class _WindowButtonState extends State<WindowButton> {
     }
 
     return MouseRegion(
-      onExit: (value) => _onEntered(hovered: false),
-      onHover: (value) => _onEntered(hovered: true),
+      onExit: (_) => _onEntered(hovered: false),
+      onHover: (_) => _onEntered(hovered: true),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => _onActive(pressed: true),
@@ -228,10 +236,10 @@ class _WindowButtonState extends State<WindowButton> {
         onTap: widget.onPressed,
         child: Container(
           constraints: BoxConstraints(
-              minWidth: widget.minWidth, minHeight: widget.minHeight),
-          decoration: BoxDecoration(
-            color: bgColor,
+            minWidth: widget.minWidth,
+            minHeight: widget.minHeight,
           ),
+          decoration: BoxDecoration(color: bgColor),
           child: Center(
             child: WindowCaptionBtnIcon(
               color: iconColor,
@@ -244,7 +252,6 @@ class _WindowButtonState extends State<WindowButton> {
                   case _kIconChromeUnmaximize:
                     return IconChromeUnmaximizePainter(color!);
                   case _kIconChromeClose:
-                    return IconChromeClosePainter(color!);
                   default:
                     return IconChromeClosePainter(color!);
                 }
@@ -260,7 +267,7 @@ class _WindowButtonState extends State<WindowButton> {
 class CaptionButtons extends StatelessWidget {
   const CaptionButtons({
     super.key,
-    this.buttonHeight = 32.0,
+    this.buttonHeight = 48.0,
   });
 
   final double buttonHeight;
@@ -271,9 +278,9 @@ class CaptionButtons extends StatelessWidget {
       height: buttonHeight,
       child: Row(
         children: [
-          MinimizeButton(),
-          MaximizeButton(),
-          CloseBtn(),
+          MinimizeButton(minHeight: buttonHeight),
+          MaximizeButton(minHeight: buttonHeight),
+          CloseBtn(minHeight: buttonHeight),
         ],
       ),
     );

@@ -39,7 +39,33 @@ void main() {
     );
   });
 
-  test('baseKeys 包含歌词滚动回正延迟键 (重置时一并清除)', () {
+  test('baseKeys 包含歌词滚动回正延迟键与作品视图模式键 (重置时一并清除)', () {
     expect(UiSettings.baseKeys, contains('lyricScrollBackSeconds'));
+    expect(UiSettings.baseKeys, contains('worksViewMode'));
+  });
+
+  test('worksViewMode 缺省为 grid, 显式配置 list 时回读, 非法值回退 grid', () {
+    expect(UiSettings.fromConfig({}).worksViewMode, 'grid');
+    expect(UiSettings.fromConfig({'worksViewMode': 'list'}).worksViewMode,
+        'list');
+    expect(UiSettings.fromConfig({'worksViewMode': 'grid'}).worksViewMode,
+        'grid');
+    expect(UiSettings.fromConfig({'worksViewMode': 'invalid'}).worksViewMode,
+        'grid');
+  });
+
+  test('coverTilt 缺省为 true, coverReflection 缺省为 false, 显式配置可覆盖', () {
+    final defaults = UiSettings.fromConfig({});
+    expect(defaults.coverTilt, isTrue);
+    expect(defaults.coverReflection, isFalse);
+    expect(const UiSettings().coverTilt, isTrue);
+    expect(const UiSettings().coverReflection, isFalse);
+
+    final customized = UiSettings.fromConfig({
+      'coverTilt': false,
+      'coverReflection': true,
+    });
+    expect(customized.coverTilt, isFalse);
+    expect(customized.coverReflection, isTrue);
   });
 }

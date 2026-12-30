@@ -1,126 +1,122 @@
 import 'package:again/pages/components/empty_state.dart';
-import 'package:again/pages/components/searchable_header.dart';
+import 'package:again/services/ui/theme/apple_tokens.dart';
 import 'package:again/services/ui/theme/text_settings.dart';
 import 'package:again/services/ui/theme/theme_provider.dart';
 import 'package:again/services/ui/theme/ui_settings.dart';
 import 'package:again/services/ui/ui_providers.dart';
-import 'package:again/utils/kana_romaji.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
-class CategoryList extends ConsumerStatefulWidget {
+class CategoryList extends ConsumerWidget {
   const CategoryList({super.key});
 
   @override
-  ConsumerState<CategoryList> createState() => _CategoryListState();
-}
-
-class _CategoryListState extends ConsumerState<CategoryList> {
-  String _query = '';
-
-  List<int> _filteredIndices(List<String> values) {
-    final q = _query.trim().toLowerCase();
-    if (q.isEmpty) {
-      return List.generate(values.length, (i) => i);
-    }
-    final indices = <int>[];
-    for (var i = 0; i < values.length; i++) {
-      final category = values[i];
-      if (category.toLowerCase().contains(q)) {
-        indices.add(i);
-        continue;
-      }
-      if (kanaToRomaji(category).toLowerCase().contains(q)) {
-        indices.add(i);
-      }
-    }
-    return indices;
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final values = ref.watch(categoryProvider.select((state) => state.values));
     if (values.isEmpty) {
-      return const EmptyState(icon: Icons.folder_open_outlined);
-    }
-    // 搜索关闭时直接显示全量列表
-    final searchEnabled = searchEnabledFor(ref, searchFilterEnabledProvider);
-    if (!searchEnabled) {
-      return ScrollablePositionedList.builder(
-        itemCount: values.length,
-        itemBuilder: (context, index) => _buildItem(values, index),
-        itemScrollController: ref.read(uiServiceProvider).cateScrollController,
+      return const EmptyState(
+        icon: Icons.folder_open_rounded,
+        message: '暂无分类',
       );
     }
-    final filtered = _filteredIndices(values);
 
-    return Column(
-      children: [
-        SearchableHeader(
-          title: '分类',
-          query: _query,
-          onQueryChanged: (value) => setState(() => _query = value),
-          onClear: () => setState(() => _query = ''),
-          compact: true,
-        ),
-        Expanded(
-          child: filtered.isEmpty
-              ? const EmptyState(
-                  icon: Icons.search_off_outlined,
-                  message: '没有匹配的分类',
-                )
-              : ScrollablePositionedList.builder(
-                  itemCount: filtered.length,
-                  itemBuilder: (context, index) =>
-                      _buildItem(values, filtered[index]),
-                  itemScrollController:
-                      ref.read(uiServiceProvider).cateScrollController,
-                ),
-        ),
-      ],
-    );
-  }
-
-  /// 单个分类条目 (index 为原始列表索引)。
-  Widget _buildItem(List<String> values, int index) {
-    return Consumer(
-      builder: (context, ref, child) {
-        final selected = ref.watch(_categotySelectedProvider(index));
-        final ts = ref.watch(textSettingsProvider).valueOrNull;
-        final ui = ref.watch(uiSettingsProvider).valueOrNull;
-        final themeHue = resolveThemeHueSource(
-            Theme.of(context).colorScheme, kDefaultThemeSeed);
-        return Material(
-          color: Colors.transparent,
-          child: ListTile(
-            title: Text(
-              values[index],
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: ts == null
-                  ? null
-                  : TextStyle(
-                      fontSize: ts.panelTextSize,
-                      fontWeight: fontWeightFor(ts.panelTextWeight),
-                      color: ts.panelTextColor
-                          ?.resolve(Colors.transparent, themeHue),
-                    ),
-            ),
-            onTap: () => ref.read(categoryProvider.notifier).onSelected(index),
-            selected: selected,
-            contentPadding: EdgeInsets.symmetric(
-              vertical: ui?.listDensity == 'comfortable' ? 8.0 : 1.0,
-              horizontal: 10.0,
-            ),
-          ),
-        );
-      },
+    return ScrollablePositionedList.builder(
+      itemCount: values.length,
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      itemBuilder: (context, index) => _CategorySidebarItem(
+        label: values[index],
+        index: index,
+      ),
+      itemScrollController: ref.read(uiServiceProvider).cateScrollController,
     );
   }
 }
 
-final _categotySelectedProvider =
+class _CategorySidebarItem extends ConsumerWidget {
+  const _CategorySidebarItem({
+    required this.label,
+    required this.index,
+  });
+
+  final String label;
+  final int index;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selected = ref.watch(_categorySelectedProvider(index));
+    final ts = ref.watch(textSettingsProvider).valueOrNull;
+    final ui = ref.watch(uiSettingsProvider).valueOrNull;
+    final scheme = Theme.of(context).colorScheme;
+    final apple = context.appleColors;
+    final isDark = apple.isDark;
+    final isAll = label == 'All';
+    final displayLabel = isAll ? '全部' : label;
+    final compact = ui?.listDensity == 'compact';
+
+    final themeHue = resolveThemeHueSource(scheme, kDefaultThemeSeed);
+    final customColor =
+        ts?.panelTextColor?.resolve(apple.textPrimary, themeHue);
+    final textColor = selected
+        ? scheme.primary
+        : (customColor ?? apple.textPrimary);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      child: Material(
+        color: selected
+            ? scheme.primary.withValues(alpha: isDark ? 0.16 : 0.10)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          onTap: () => ref.read(categoryProvider.notifier).onSelected(index),
+          borderRadius: BorderRadius.circular(8),
+          hoverColor: selected
+              ? scheme.primary.withValues(alpha: isDark ? 0.20 : 0.13)
+              : apple.hoverFill,
+          highlightColor: apple.selectedFill,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: compact ? 5.0 : 7.0,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  isAll ? Icons.apps_rounded : Icons.folder_rounded,
+                  size: 15,
+                  color: selected ? scheme.primary : apple.textSecondary,
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    displayLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: ts?.panelTextSize != null
+                          ? ts!.panelTextSize.clamp(11.5, 16.0)
+                          : 13.0,
+                      fontWeight: selected
+                          ? FontWeight.w600
+                          : (ts != null
+                              ? fontWeightFor(ts.panelTextWeight)
+                              : FontWeight.w400),
+                      color: textColor,
+                      height: 1.2,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+final _categorySelectedProvider =
     Provider.autoDispose.family<bool, int>((ref, index) {
   return index ==
       ref.watch(categoryProvider.select((state) => state.selectedIndex));

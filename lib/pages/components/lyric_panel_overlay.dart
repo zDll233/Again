@@ -1,12 +1,8 @@
-import 'dart:io';
-import 'dart:ui' show ImageFilter;
-
-import 'package:again/common/const.dart';
+import 'package:again/pages/components/ambient_cover_background.dart';
 import 'package:again/pages/lyric/lrc_panel.dart';
 import 'package:again/services/ui/ui_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
 
 /// 窄屏歌词面板层 (MyApp Stack 最顶层): 面板从底部滑入,
 /// 拖动跟随手势, 松手按速度/位置决定开合。
@@ -55,7 +51,7 @@ class _LyricPanelOverlayState extends ConsumerState<LyricPanelOverlay>
   void _animateTo(double target) {
     _lyricAnim.value = ref.read(lyricPanelProgressProvider);
     debugPrint('[LPO] animateTo $target from ${_lyricAnim.value}');
-    _lyricAnim.animateTo(target);
+    _lyricAnim.animateTo(target, curve: Curves.easeOutCubic);
   }
 
   /// 松手后按速度/位置决定开合: 高速上滑打开 / 高速下滑关闭 / 低速看位置。
@@ -107,8 +103,8 @@ class _LyricPanelOverlayState extends ConsumerState<LyricPanelOverlay>
           // 用屏幕高度平移 (面板比屏幕矮, FractionalTranslation 按
           // 自身高度平移会露出面板顶部)
           offset: Offset(0, screenHeight * (1 - progress)),
-          child: ClipRect(
-            child: const _LyricPanelSurface(),
+          child: const ClipRect(
+            child: _LyricPanelSurface(),
           ),
         ),
       ),
@@ -128,11 +124,8 @@ class _LyricPanelSurface extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          const RepaintBoundary(
-            child: ClipRect(child: _BlurredCoverBackground()),
-          ),
-          // 暗色遮罩: 保证前景文字/封面清晰可读
-          ColoredBox(color: Colors.black.withValues(alpha: 0.42)),
+          // 复用共享动态封面高斯模糊氛围背景 + 深浅自适应遮罩
+          const AmbientCoverBackground(),
           SafeArea(
             child: LyricPanel(
               topInset: MediaQuery.paddingOf(context).top,
@@ -141,60 +134,5 @@ class _LyricPanelSurface extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-/// 沉浸式背景: 当前播放作品的封面模糊铺满全屏 (参考播放器风格)。
-/// 无封面时显示纯面板色 (上层遮罩仍保证文字可读)。
-class _BlurredCoverBackground extends ConsumerWidget {
-  const _BlurredCoverBackground();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final workPath = ref.watch(voiceItemProvider
-        .select((state) => state.cachedPlayingItem?.voiceWorkPath));
-    if (workPath == null || workPath.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return FutureBuilder<String>(
-      future: _findCover(workPath),
-      builder: (context, snapshot) {
-        final cover = snapshot.data ?? '';
-        if (cover.isEmpty || !File(cover).existsSync()) {
-          return const SizedBox.shrink();
-        }
-        return Image(
-          image: FileImage(File(cover)),
-          fit: BoxFit.cover,
-          // 模糊: 低分辨率解码 + 高斯模糊, 大模糊半径下细节不可见
-          filterQuality: FilterQuality.medium,
-          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-          frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-            if (frame == null) return child;
-            return ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-              child: child,
-            );
-          },
-        );
-      },
-    );
-  }
-
-  /// 作品目录下递归第一张图 (与 LyricBuilder 相同的封面查找规则)。
-  Future<String> _findCover(String workPath) async {
-    final dir = Directory(workPath);
-    if (!dir.existsSync()) return '';
-    try {
-      for (final e in dir.listSync(recursive: true)) {
-        if (e is File &&
-            IMG_EXTENSIONS.contains(p.extension(e.path).toLowerCase())) {
-          return e.path;
-        }
-      }
-    } catch (_) {
-      return '';
-    }
-    return '';
   }
 }

@@ -2,8 +2,13 @@ import 'package:again/common/paths.dart';
 import 'package:again/utils/json_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-const double TITLEBAR_HEIGHT = 40.0;
-const double PLAYER_WIDGET_HEIGHT = 90.0;
+const double TITLEBAR_HEIGHT = 48.0;
+const double PLAYER_WIDGET_HEIGHT = 92.0;
+
+/// 作品库视图模式 (config.json `worksViewMode`: 'grid' | 'list')。
+const String kWorksViewGrid = 'grid';
+const String kWorksViewList = 'list';
+const String kDefaultWorksViewMode = kWorksViewGrid;
 
 const List<String> AUDIO_EXTENSIONS = [
   '.mp3',
@@ -28,8 +33,14 @@ const String WINDOW_EFFECT_TRANSPARENT = 'transparent';
 const String WINDOW_EFFECT_ACRYLIC = 'acrylic';
 const String WINDOW_EFFECT_OPAQUE = 'opaque';
 
-/// 默认主题色 (config.json `themeSeedColor` 缺省值, #RRGGBB)。
-const String kDefaultThemeSeedHex = '#00BCD4';
+/// 默认主题色 (config.json `themeSeedColor` 缺省值, #RRGGBB, Apple Music 绯红)。
+const String kDefaultThemeSeedHex = '#FA2D48';
+
+/// 主题明暗模式 (config.json `themeMode`: 'dark' | 'light' | 'system')。
+const String kThemeModeDark = 'dark';
+const String kThemeModeLight = 'light';
+const String kThemeModeSystem = 'system';
+const String kDefaultThemeMode = kThemeModeDark;
 
 // 布尔开关缺省值 (读取处与重置块统一引用, 避免语义默认与重置默认不一致)
 const bool kDefaultCloseToTray = true;

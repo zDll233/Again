@@ -28,7 +28,8 @@ class ListLyricSwitch extends ConsumerWidget {
       children: [
         AnimatedOpacity(
           opacity: showLyricPanel ? 0.0 : 1.0,
-          duration: const Duration(milliseconds: 300),
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
           child: Offstage(
             offstage: showLyricPanel,
             child: const ListsView(),
@@ -37,11 +38,12 @@ class ListLyricSwitch extends ConsumerWidget {
         AnimatedOpacity(
           opacity: showLyricPanel ? 1.0 : 0.0,
           duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOutCubic,
           child: Visibility(
             visible: showLyricPanel,
             child: const LyricPanel(),
           ),
-        )
+        ),
       ],
     );
   }
