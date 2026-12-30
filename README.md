@@ -1,6 +1,6 @@
 # Again
 
-基于 Flutter 的本地音声播放器。为解决音声作品在多级目录下点击麻烦而制作的小工具。
+基于 Flutter 的跨平台（Windows 桌面 + Android）本地音声播放器。为解决音声作品在多级目录下点击麻烦而制作的小工具。
 
 ![主界面](screenshots/PixPin_2026-08-15_20-59-11.png)
 
@@ -26,45 +26,56 @@
 
 ## 功能/特色
 
-1. **整体界面**：采用列视图展示音声作品。
-   - 第一列：筛选面板，面板可折叠展开、通过类别和 cv 筛选出音声作品、重置筛选、搜索框（设置中可打开）支持罗马音。
-   - 第二列：筛选出的音声作品面板，可切换排序方式、点击封面查看大图、点击右边三点打开更多菜单选项。
-   - 第三列：音轨面板，可打开相应音声文件夹、定位到正在播放的作品、切换排序。
+1. **整体界面**：苹果风格极简设计，适配桌面宽屏与移动窄屏。
+   - **一体化顶栏**：macOS Finder 风格 48px 顶栏，中段极简留白并完整可拖动；全局搜索默认折叠为右侧工具区的极简放大镜图标，点击或按 `Ctrl + K` 原地平滑展开（支持作品标题、声优名、RJ/VJ/BJ 号与假名罗马音实时过滤，失焦清空后自动收回），并集成侧边栏开关、视图切换、刷新与设置入口。
+   - **可折叠侧边栏**：236px 单列侧边栏（分类 + 声优筛选、一键重置；支持拖拽开关；收起且有生效筛选时在顶栏图标附带激活圆点提示）。
+   - **作品库视图**：支持 **封面网格视图（默认）** 与 **列表视图** 一键切换，可切换排序方式；网格卡片悬停浮现快捷播放与菜单入口。
+   - **详情与音轨表**：右侧展示当前作品详情头（点击封面查看大图、点击 RJ 号快速复制、点击 CV 标签直达对应声优筛选）与序号音轨表，支持定位正在播放的曲目、打开所在文件夹（Windows）及排序切换。
+   - **外观与材质**：支持 **深色 / 浅色 / 跟随系统** 外观模式、7 个精选强调色预设 + 自定义取色；Windows 端提供透明 / 毛玻璃 / 不透明三种窗口材质（[flutter_acrylic](https://pub.dev/packages/flutter_acrylic)）。
 
-   使用 window transparency/acrylic effects（[flutter_acrylic](https://pub.dev/packages/flutter_acrylic)）。
+2. **播放器**：
+   - **桌面端**：底部悬浮圆角毛玻璃 Dock，展示封面与曲目信息、悬停加粗的进度条与音量条，以及 `L⇄R` 左右声道实时互换胶囊（基于自研原生音频引擎，播放中随时切换且不断音）。
+   - **移动端**：底部精简悬浮胶囊，贴合底部细进度线，支持点击或上滑手势展开歌词页，并支持后台媒体通知控制。
 
-2. **歌词界面**（[zDll233/flutter_lyric](https://github.com/zDll233/flutter_lyric)，fork 自 [ozyl/flutter_lyric](https://github.com/ozyl/flutter_lyric)）：
-   - 支持音频文件同目录下的同名 lrc 或 webvtt 歌词文件（以类似 `.mp3.lrc`、`.wav.vtt` 结尾形式）。
-   - 点击下方小三角按钮来打开或关闭歌词界面。
-   - 手动滚动歌词后会等待一段时间自动滚回当前播放行，等待时长可在设置中调整（默认 5 秒）。
-   - 封面的倾斜动画参考了椒盐音乐。
+3. **歌词界面**（[zDll233/flutter_lyric](https://github.com/zDll233/flutter_lyric)，fork 自 [ozyl/flutter_lyric](https://github.com/ozyl/flutter_lyric)）：
+   - 桌面与移动双端共享动态封面模糊氛围背景、封面悬停 3D 倾斜动效（参考椒盐音乐）与播放/暂停弹簧缩放动效，以及大号左对齐歌词排版。
+   - 支持音频文件同目录下的同名 `.lrc` 或 `.webvtt` 歌词文件（亦支持 `.mp3.lrc`、`.wav.vtt` 等命名形式）。
+   - 点击播放器封面或下方按钮即可打开/关闭歌词界面。
+   - 手动滚动歌词后会等待一段时间自动滚回当前播放行，回正延迟可在设置中调整（默认 5 秒）。
 
    ![歌词界面](screenshots/PixPin_2026-08-15_20-57-40.png)
 
-3. **局内快捷键**：
+4. **局内快捷键**：
+   - `Ctrl + K`：聚焦顶栏全局搜索（`Esc` 清空关键词或退出聚焦）
    - 空格：播放/暂停
    - ←，→：播放进度控制
    - ↑，↓：音量控制
-   - ctrl + ←，ctrl + →：上一曲/下一曲
-   - ctrl + ↑，ctrl + ↓：打开/关闭歌词界面
+   - `Ctrl + ←`，`Ctrl + →`：上一曲/下一曲
+   - `Ctrl + ↑`，`Ctrl + ↓`：打开/关闭歌词界面
    - 歌词界面点击右键：歌词滚动到当前播放位置
    - 进度条可用鼠标中键滚动调节
 
-4. **音声作品文件夹的快捷操作**：
+5. **音声作品文件夹的快捷操作**：
 
-   点击右方 ![三点菜单](screenshots/image-20241130153205-ku6s445.png) 可弹出菜单：
+   点击 ![三点菜单](screenshots/image-20241130153205-ku6s445.png) 可弹出原生 **级联多级菜单**（鼠标悬停或点击「查看声优」「移动到分类」直接在对应行旁展开三级菜单）：
 
    1. 复制 sourceId
-   2. 筛选选中 cv 的作品
-   3. 移动音声文件夹到其他类别目录
-   4. 移动音声文件夹到回收站
+   2. 查看声优（按选中 CV 筛选作品）
+   3. 移动到分类（移动音声文件夹到其他类别目录）
+   4. 移至回收站（Windows）/ 删除作品（Android）
 
    ![作品菜单](screenshots/PixPin_2026-08-15_21-09-11.png)
 
-5. **检查更新**：设置页可检查 GitHub Release 新版本并一键更新（下载、解压覆盖、自动重启）。
+6. **设置与检查更新**：
+   - **设置页**：桌面端采用 macOS 双栏分类导航、移动端采用分组列表；细粒度字体与颜色自定义统一收纳至「高级字体与颜色自定义」二级页。
+   - **检查更新**：设置页可检查 GitHub Release 新版本（Windows 支持下载、解压覆盖并自动重启；Android 拉起系统 APK 安装器更新）。
 
 ## 开发
 
-- Windows-only（flutter_acrylic / window_manager / audioplayers）
-- 构建：`flutter build windows --release --dart-define=APP_VERSION=<版本号>`
-- 测试：`flutter test`
+- **跨平台架构**：Windows 桌面 + Android 单一 `main` 分支并行维护（平台差异通过运行时能力守卫隔离）。
+- **自研原生音频引擎**：不依赖 `audioplayers`/`just_audio`，通过 `again/audio` MethodChannel 调用原生 PCM 解码与输出（Windows: Media Foundation + WASAPI；Android: MediaExtractor + MediaCodec + AudioTrack），支持播放中实时左右声道互换。
+- **桌面能力（Windows）**：`flutter_acrylic` / `window_manager` / `tray_manager`。
+- **构建**：
+  - Windows：`flutter build windows --release --dart-define=APP_VERSION=<版本号>`
+  - Android (arm64)：`flutter build apk --release --target-platform android-arm64 --dart-define=APP_VERSION=<版本号>`
+- **分析与测试**：`flutter analyze` / `flutter test`
